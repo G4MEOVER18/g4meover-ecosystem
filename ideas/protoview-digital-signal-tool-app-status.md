@@ -180,8 +180,15 @@ EG53MA4-Variante) durchgesehen — derselbe Faktor-2-Fehler wie Citroen/Ford/Ren
 Schrader-EG53MA4, hier aber ohne jeden Sync-Längen-Abzug im Vorab-Check (eigenständiger dritter
 Mangel, in keiner der fünf bereits behobenen Dateien so vorhanden), Details und Fix in
 `ideas/protoview-schrader-tpms-decoder-length-check-fix.md`. Damit ist das gesamte
-TPMS-Vorab-Check-Cluster abgearbeitet; weiterhin offen bleibt die Bit-Edit-/Keyboard-Ansicht von
-ProtoView selbst.
+TPMS-Vorab-Check-Cluster abgearbeitet. Jetzt auch den zuletzt offenen Rest — den
+Feld-Editor/Tastatur-Teil der App (`fields.c`/`view_build.c`, "Signal creator"-Ansicht) —
+durchgesehen: eigenständiger Fund in `fields.c::field_to_string()`, Fall `FieldTypeHex`
+(Anzeigebreite falsch aus Bytes statt Hex-Ziffern berechnet, dieselbe
+Faktor-/Einheiten-Fehlerklasse wie im TPMS-Cluster, hier als Anzeige- statt
+Dekodier-Fehler), Details und Fix in
+`ideas/protoview-fields-hex-display-width-fix.md`. Damit ist die gesamte ProtoView-Quelle
+(API-87-Kompatibilität, alle vier nativen Protokoll-Decoder, Feld-Editor/Tastatur-Teil)
+einmal vollständig durchgesehen.
 
 ## Quelle
 

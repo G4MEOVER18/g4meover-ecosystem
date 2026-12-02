@@ -12148,3 +12148,85 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Ideen-Recherche: ProtoView — Fields-Modul, Hex-Feld-Anzeigebreite falsch berechnet
+
+- [x] Letzten offenen Rückstellpunkt aus `ideas/protoview-digital-signal-tool-app-status.md`
+      aufgegriffen: nach dem vollständig abgearbeiteten TPMS-/KeeLoq-/B4B1-/Oregon2-Vorab-Check-
+      Cluster blieb die Bit-Edit-/Keyboard-Ansicht von ProtoView selbst (`fields.c`,
+      `view_build.c`, "Signal creator"-Ansicht) als letzter unüberprüfter Teil der 16-Dateien-
+      Quelle offen. Beide Dateien zeilenweise eigenständig geprüft, inkl. Gegenprobe der
+      beiden Aufrufer (`view_info.c`, `view_build.c`).
+- [x] Fund in `fields.c::field_to_string()`, Fall `FieldTypeHex`: die Mindestbreite für die
+      Textdarstellung wird als `(f->len+7)/8` (Bytes) statt `(f->len+3)/4` (Hex-Ziffern)
+      berechnet — `f->len` ist laut `app.h`-Struct-Kommentar die Bit-Breite des Feldes, eine
+      Hex-Ziffer deckt 4 statt 8 Bit ab. Dieselbe Faktor-/Einheiten-Fehlerklasse wie im
+      gesamten TPMS-Cluster, hier als Anzeige- statt als Dekodier-Fehler. Betrifft beide
+      aktuell genutzten Hex-Felder (`protocols/tpms/renault.c` "Flags", 6 Bit;
+      `protocols/tpms/ford.c` "Flags", 7 Bit) über beide Aufrufer (`view_info.c` Zeile 36,
+      `view_build.c` Zeile 87). Gegenprobe im selben `switch`: der direkt darüberstehende
+      `FieldTypeBinary`-Fall verwendet `f->len` korrekt ohne Division.
+- [x] Minimal-invasiver Patch (`ideas/protoview-fields-hex-display-width-fix/fields_c.patch`):
+      eine Zeile, `(f->len+7)/8` → `(f->len+3)/4`. Gegen vier frische, unabhängige Zweitkopien
+      von `antirez/protoview` (`fd2f6edd43cb813c37a7d912c7dd88f9732d298f`) per
+      `git apply --check`/`git apply` (drei Kopien) UND per `patch -p1 --dry-run`/`patch -p1`
+      (vierte Kopie) verifiziert, Ergebnis laut `md5sum` in allen vier Kopien und beiden
+      Prüfmethoden byte-identisch.
+- [x] Host-Repro (`ideas/repro-protoview-fields-hex-display-width-fix/repro.c`): `ProtoViewField`
+      wörtlich aus `app.h`, `field_to_string()` zweimal extrahiert (ALT unverändert, NEU mit
+      Fix), nur der relevante `FieldTypeHex`-Fall (plus `FieldTypeBinary` als Kontext). Fünf
+      Szenarien: Renault-Fall (6 Bit, Wert `0x05` — ALT "5", NEU " 5"); Ford-Fall (7 Bit, Wert
+      `0x0A` — ALT "A", NEU " A"); voller Wertebereich eines 6-Bit-Feldes (`0x00`..`0x3F`,
+      Ziffern bei ALT/NEU für jeden Wert identisch — kein Datenverlust, reine Anzeigebreite);
+      formelbasierter Sweep über alle Bit-Breiten 1..64 (ALT durchgehend `ceil(len/8)`, NEU
+      durchgehend `ceil(len/4)`, 60 von 64 Breiten weichen ab); Regressions-Hinweis auf
+      `field_set_from_string()`/`field_incr_value()` (von diesem Fix unberührt). Unter
+      `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined`
+      bei `-O0`/`-O1`: `262/262 Prüfungen bestanden`, `ALL CHECKS PASSED`, identischer Output
+      beider Optimierungsstufen, keine Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `ideas/protoview-fields-hex-display-width-fix.md` angelegt (Was/Nutzen/Betroffene
+      Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      `ideas/protoview-digital-signal-tool-app-status.md` (Abschnitt "Fortsetzung")
+      aktualisiert: die gesamte ProtoView-Quelle (API-87-Kompatibilität, alle vier nativen
+      Protokoll-Decoder, Feld-Editor/Tastatur-Teil) ist damit einmal vollständig durchgesehen.
+- [ ] Lokal zu tun: Patch gegen die eigene `antirez/protoview`-Kopie anwenden (zusätzlich zu den
+      bereits dokumentierten Fixes), `./fbt launch_app APPSRC=protoview` bauen. Sichtprüfung:
+      in der "Signal creator"-Ansicht den Renault-Decoder wählen, zum "Flags"-Feld navigieren,
+      Wert per `<`-Taste auf einen Wert < `0x10` dekrementieren — vor dem Fix ohne, nach dem
+      Fix mit führendem Leerzeichen zwischen den Anführungszeichen. Regressionsprobe: bereits
+      dokumentierte TPMS-Funktionstests unverändert durchführbar, da dieser Fix ausschließlich
+      die Textdarstellung betrifft.
+- [ ] Rein additiv, keine Sicherheitsrelevanz (kein `0`-Flag im Format, Mindestbreite füllt
+      ohnehin nur mit Leerzeichen statt führenden Nullen auf; ändert nie die dargestellten
+      Ziffern des Wertes selbst). Mit diesem Fund ist die gesamte ProtoView-Quelle einmal
+      durchgesehen; kein weiterer eigenständiger Rückstellpunkt innerhalb dieser App offen.
+      Unverändert aus vorherigen Sitzungen: `texkom` Phase 5 lokaler Build-/Funktionstest,
+      NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465, LFRFID-Hitag-S-Dispatch-Integration
+      (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration (blockiert an fehlender
+      Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
