@@ -12230,3 +12230,82 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Firmware-Feature-Mining: CAN Tools — sanitize_filename() Zeichenbereichs-Nebenfund abgeschlossen
+
+- [x] `reports/` durchgesehen: letzte Sitzung (2026-12-02 07:28 UTC) hat die gesamte
+      ProtoView-Quelle (16 Dateien) einmal vollständig durchgesehen und als letzten Fund die
+      Hex-Feld-Anzeigebreite im Fields-Modul behoben; kein weiterer Rückstellpunkt innerhalb
+      dieser App offen. Aus der Liste der seit längerem zurückgestellten Punkte den
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund (ursprünglich aus der CAN-Tools-Sitzung,
+      „Ideen-Recherche (Fortsetzung 16)") aufgegriffen — kleinster, klar abgeschlossener,
+      bereits lokalisierter Punkt aus dieser Liste.
+- [x] Fund gegen eine frische, unabhängige Zweitkopie von `MatthewKuKanich/FlipperCANTools`
+      eigenständig nachvollzogen: `sanitize_filename()` (`cantools_app.c`) filtert mit
+      `(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'z') || (c >= '0' && c <= '9') || (c == '_')`
+      statt des beabsichtigten `(c >= 'A' && c <= 'Z')` im zweiten Vergleich. Der Bereich
+      `'A'..'z'` (0x41–0x7A) deckt neben A–Z und a–z zusätzlich fünf ASCII-Zeichen ab
+      (`[` `\` `]` `^` `` ` ``), die dadurch unersetzt (statt durch `_` ersetzt) durch den
+      Dateinamen-Filter laufen — betrifft beide Aufrufer (`dbc_build_file_path()`,
+      `dbc_sanitize_file_name()`). Keine erkennbare Sicherheitswirkung: `.` ist bereits nicht
+      im erlaubten Zeichensatz enthalten (kein `..`-Traversal), Flipper-Pfade verwenden `/`
+      statt `\` als Trenner.
+- [x] Minimal-invasiver Patch
+      (`firmware-mining/can-tools-sanitize-filename-char-range-fix/cantools_app_c.patch`): eine
+      Zeile, `c <= 'z'` → `c <= 'Z'`. Gegen zwei frische, unabhängige Zweitkopien von
+      `MatthewKuKanich/FlipperCANTools` per `git apply --check`/`git apply` UND per
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in beiden Kopien
+      und beiden Prüfmethoden byte-identisch.
+- [x] Host-Repro
+      (`firmware-mining/repro-can-tools-sanitize-filename-char-range-fix/repro.c`): Filterlogik
+      wortgleich zweimal extrahiert (ALT/NEU). Vier Szenarien: vollständiger
+      Zeichenbereich-Sweep (Byte 1–255 — bestätigt genau fünf abweichende Zeichen, alle
+      übrigen 250 identisch); Regressionsfall (alle erlaubten Zeichen A–Z/a–z/0–9/`_`
+      unverändert identisch); die fünf betroffenen Zeichen einzeln; realistischer Dateiname mit
+      allen fünf Zeichen (ALT unverändert durchgelassen, NEU 1:1 durch `_` ersetzt, Länge
+      bleibt gleich). Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `31/31 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `firmware-mining/can-tools-sanitize-filename-char-range-fix.md` angelegt (Was/Fund im
+      Detail/Betroffene Dateien/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle). Damit ist der
+      zuletzt offene Rückstellpunkt aus der ursprünglichen CAN-Tools-Sitzung
+      (`firmware-mining/can-tools-app-port.md`) abgeschlossen.
+- [ ] Lokal zu tun: Patch gegen die eigene `can_tools`-App-Kopie anwenden, mit `ufbt`/`fbt
+      launch_app APPSRC=can_tools` bauen. Sichtprüfung: in "DBC Maker" einen Dateinamen mit
+      einem der fünf Zeichen eingeben (z. B. `test[1]`) — vor dem Fix landet die Datei als
+      `test[1].dbc`, nach dem Fix als `test_1_.dbc`. Regressionsprobe: ein Dateiname aus nur
+      A–Z/a–z/0–9/`_` muss unverändert funktionieren.
+- [ ] Aus demselben CAN-Bus-Cluster bleiben weiterhin die vier hardwareabhängigen Apps
+      (`can_bus_attack`, `can_commander`, `can_transceiver`, `canbus`) offen (externes
+      MCP2515-Transceiver-Modul nötig) — unverändert aus vorherigen Sitzungen. Weiterhin
+      unverändert offen: `texkom` Phase 5 lokaler Build-/Funktionstest, NFC/RFID-Parser-
+      Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
