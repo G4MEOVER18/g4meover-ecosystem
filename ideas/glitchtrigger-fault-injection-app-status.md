@@ -198,11 +198,9 @@ diese Zusatzhardware.
 
 - Lokale Bauprobe sowie Beschaffung/Aufbau der MOSFET-/Gate-Driver-Crowbar-Stufe für den
   eigentlichen Hardware-Test (siehe Wiring-Screen/README) weiterhin offen.
-- Der unter Fund Punkt 2 dokumentierte UI-Befund (kein sichtbarer Unterschied zwischen
-  "Auto-Hit angefordert" und "Auto-Hit-UART tatsächlich verbunden") ist bewusst nicht gepatcht
-  — ein sauberer additiver Fix würde einen neuen, von `s_uart` gespeisten Badge-/Status-Zustand
-  im Sweep-View erfordern (z. B. ein drittes Chip-Symbol oder ein verändertes "A"-Glyph bei
-  nicht verbundenem UART-Feedback); als eigenständiger Rückstellpunkt für eine künftige Sitzung
-  vorgemerkt, um diese Sitzung auf den einen vollständig verifizierten Fund zu begrenzen.
+- **Erledigt:** der unter Fund Punkt 2 dokumentierte UI-Befund (kein sichtbarer Unterschied
+  zwischen "Auto-Hit angefordert" und "Auto-Hit-UART tatsächlich verbunden") ist jetzt additiv
+  gepatcht — neuer Badge-Zustand `"A!"` (gefüllt statt Rahmen) bei degradiertem Auto-Hit, siehe
+  `firmware-mining/glitchtrigger-sweep-auto-hit-status-fix.md`.
 - Katalog-Zeile unter neuer Kategorie "Fault Injection / Glitching" in
   `ideas/pentest-app-katalog.md` ergänzt.

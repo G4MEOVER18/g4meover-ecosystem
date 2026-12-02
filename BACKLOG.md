@@ -12309,3 +12309,89 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Firmware-Feature-Mining: Glitch Trigger — Sweep-UI unterscheidet jetzt "Auto-Hit angefordert" von "Auto-Hit tatsächlich verbunden"
+
+- [x] `reports/` durchgesehen: letzte Sitzung (2026-12-02 15:24 UTC) hat den
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund in CAN Tools abgeschlossen. Aus der
+      Liste der seit längerem zurückgestellten Punkte den bewusst zurückgestellten
+      GlitchTrigger-Sweep-UI-Auto-Hit-Status-Befund aufgegriffen (ursprünglich dokumentiert in
+      `ideas/glitchtrigger-fault-injection-app-status.md` Fund Punkt 2 und
+      `firmware-mining/glitchtrigger-expansion-conflict-fix.md` Abschnitt "Compoundierender
+      Befund") — bereits klar lokalisiert und seit zwei Sitzungen unverändert in der
+      Rückstellliste.
+- [x] `at0m-b0mb/GlitchTrigger-FlipperZero` frisch in drei unabhängige Zweitkopien geklont
+      (Tag `v1.3`, Commit `c40b64b`, identischer Stand wie beim bereits dokumentierten
+      Expansion-Conflict-Fix). Fund gegenbestätigt:
+      `scenes/glitch_scene_sweep.c::glitch_sweep_push()` übergab der Sweep-View bislang nur
+      die Nutzerabsicht (`s_auto` = `app->params.auto_hit`), nie den tatsächlichen
+      UART-Verbindungsstatus (`s_uart`) — das "A"-Abzeichen zeigte dadurch keinen
+      Unterschied zwischen einer funktionierenden und einer nie verbundenen
+      Auto-Hit-Feedback-Quelle.
+- [x] Additiver Fix: neues Modellfeld `auto_degraded` in `SweepModel`, neuer Setter
+      `sweep_view_set_auto_degraded()`, Sweep-Ansicht zeigt bei degradiertem Zustand `"A!"`
+      (gefüllt) statt `"A"` (Rahmen) — analog zum bereits etablierten "RUN"/"PAUSE"-Chip-Muster
+      derselben Datei. `glitch_sweep_push()` berechnet den Zustand aus bereits vorhandenem
+      Zustand: `s_auto && app->params.fb_source == GlitchFbUart && !s_uart`. Bei
+      GPIO-Feedback nie degradierbar (kein Verbindungskonzept).
+- [x] Patch
+      (`firmware-mining/glitchtrigger-sweep-auto-hit-status-fix/glitchtrigger_sweep_auto_status.patch`)
+      gegen zwei frische, unabhängige Zweitkopien per `git apply --check`/`git apply` UND
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in allen drei
+      betroffenen Dateien beider Kopien und beider Prüfmethoden byte-identisch.
+- [x] Host-Repro
+      (`firmware-mining/repro-glitchtrigger-sweep-auto-hit-status-fix/repro.c`): die
+      Degraded-Entscheidungslogik wortgleich aus dem Patch übernommen (Canvas-Zeichnen selbst
+      nicht host-nachstellbar, aber die Boolean-/String-Entscheidung dahinter ist reine
+      Logik). Drei Szenarien: die ursprünglich dokumentierte Fehlersequenz (Auto an, UART,
+      Verbindung schlägt fehl → degradiert über mehrere Ticks → Restart mit Erfolg →
+      nicht mehr degradiert); vollständige Wahrheitstabelle über alle acht
+      `s_auto`/`fb_source`/`s_uart`-Kombinationen; ALT-vs-NEU-Abweichungszählung (sieben von
+      acht Zuständen identisch, genau ein Fehlerfall weicht ab — bestätigt rein additiven
+      Fix). Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `31/31 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `firmware-mining/glitchtrigger-sweep-auto-hit-status-fix.md` angelegt (Was/Nutzen/
+      Betroffene Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle). Damit
+      ist der zuletzt offene Rückstellpunkt aus der Glitch-Trigger-Kategorie
+      ("Fault Injection / Glitching") abgeschlossen.
+- [ ] Lokal zu tun: Patch (zusätzlich zum bereits vorhandenen Expansion-Conflict-Fix) gegen die
+      eigene `glitch_trigger`-App-Kopie anwenden, mit `ufbt`/`fbt launch_app
+      APPSRC=glitch_trigger` bauen. Sichtprüfung: Auto-Hit aktivieren, Feedback-Quelle "UART"
+      ohne angeschlossenes Zielboard — Abzeichen muss `"A!"` (gefüllt) zeigen statt `"A"`
+      (Rahmen). Regressionsproben: Feedback-Quelle "Pin" zeigt durchgehend `"A"`; erfolgreich
+      verbundenes UART-Zielboard zeigt `"A"`; Restart mit nachträglich verbundenem Zielboard
+      wechselt auf `"A"`.
+- [ ] Lokale Bauprobe sowie Beschaffung/Aufbau der MOSFET-/Gate-Driver-Crowbar-Stufe für den
+      eigentlichen Glitch-Trigger-Hardware-Test weiterhin offen — unverändert aus den
+      vorherigen Sitzungen. Weiterhin unverändert offen: `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md`, AUT64-Rundenschlüssel- und
+      VAG-Dispatch-Typ-1-4-Kryptoverifikation in ProtoPirate (fehlender externer
+      Referenz-Testvektor), die in `BACKLOG.md` fehlende Phase-12-Eintragung (Security+ 2.0),
+      die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.

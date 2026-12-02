@@ -1,0 +1,62 @@
+diff --git a/scenes/glitch_scene_sweep.c b/scenes/glitch_scene_sweep.c
+index b343395..1252d1b 100644
+--- a/scenes/glitch_scene_sweep.c
++++ b/scenes/glitch_scene_sweep.c
+@@ -137,6 +137,8 @@ static void glitch_sweep_push(GlitchApp* app) {
+     sweep_view_set_counts(app->sweep_view, glitch_engine_shots(app->engine), s_hits);
+     sweep_view_set_running(app->sweep_view, s_running);
+     sweep_view_set_auto(app->sweep_view, s_auto);
++    sweep_view_set_auto_degraded(
++        app->sweep_view, s_auto && app->params.fb_source == GlitchFbUart && !s_uart);
+     sweep_view_set_last_hit(app->sweep_view, s_last_hit_w, s_last_hit_d);
+ }
+ 
+diff --git a/views/sweep_view.c b/views/sweep_view.c
+index 88c19c9..b95ec25 100644
+--- a/views/sweep_view.c
++++ b/views/sweep_view.c
+@@ -19,6 +19,7 @@ typedef struct {
+     uint32_t last_hit_ns, last_hit_delay_us;
+     bool running;
+     bool auto_on;
++    bool auto_degraded;
+ } SweepModel;
+ 
+ static void draw_chip(Canvas* canvas, int x, int y, const char* txt, bool filled) {
+@@ -49,8 +50,10 @@ static void sweep_view_draw(Canvas* canvas, void* model) {
+     draw_chip(canvas, rx - sw, 1, st, m->running);
+     rx -= sw + 3;
+     if(m->auto_on) {
+-        draw_chip(canvas, rx - 14, 1, "A", false);
+-        rx -= 17;
++        const char* at = m->auto_degraded ? "A!" : "A";
++        int aw = canvas_string_width(canvas, at) + 6;
++        draw_chip(canvas, rx - aw, 1, at, m->auto_degraded);
++        rx -= aw + 3;
+     }
+     if(m->is_2d) {
+         draw_chip(canvas, rx - 18, 1, "2D", false);
+@@ -216,6 +219,10 @@ void sweep_view_set_auto(SweepView* v, bool auto_on) {
+     with_view_model(v->view, SweepModel * m, { m->auto_on = auto_on; }, true);
+ }
+ 
++void sweep_view_set_auto_degraded(SweepView* v, bool degraded) {
++    with_view_model(v->view, SweepModel * m, { m->auto_degraded = degraded; }, true);
++}
++
+ void sweep_view_set_last_hit(SweepView* v, uint32_t hit_ns, uint32_t hit_delay_us) {
+     with_view_model(
+         v->view,
+diff --git a/views/sweep_view.h b/views/sweep_view.h
+index 8a948b3..56ea9ea 100644
+--- a/views/sweep_view.h
++++ b/views/sweep_view.h
+@@ -29,4 +29,8 @@ void sweep_view_set_progress(SweepView* v, uint32_t index, uint32_t total);
+ void sweep_view_set_counts(SweepView* v, uint32_t shots, uint32_t hits);
+ void sweep_view_set_running(SweepView* v, bool running);
+ void sweep_view_set_auto(SweepView* v, bool auto_on);
++/* Auto-hit was requested but its feedback channel (UART) never connected -
++ * shown as a distinct "A!" badge so a hands-off run at 0% hit rate can be
++ * told apart from a target that is genuinely immune. */
++void sweep_view_set_auto_degraded(SweepView* v, bool degraded);
+ void sweep_view_set_last_hit(SweepView* v, uint32_t hit_ns, uint32_t hit_delay_us);
