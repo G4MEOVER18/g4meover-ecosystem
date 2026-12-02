@@ -12066,3 +12066,85 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Ideen-Recherche: ProtoView — Basis-Schrader-TPMS-Dekoder, Längen-Vorab-Check fehlt der Faktor 2 vollständig und wird am falschen Zeitpunkt ausgewertet
+
+- [x] Letzte noch nicht logikgeprüfte Datei im TPMS-Cluster genommen:
+      `protocols/tpms/schrader.c` (75 Zeilen, Basisvariante, nicht zu verwechseln mit der
+      bereits behobenen `schrader_eg53ma4.c`). `antirez/protoview` (Commit `fd2f6ed`, zugleich
+      aktueller `HEAD` des Repositorys) frisch in drei unabhängige Zweitkopien geklont, Datei
+      zeilenweise eigenständig geprüft.
+- [x] Fund: `if (numbits < 64) return false;` hat dieselben zwei Mängel wie Citroen/Ford/
+      Renault/Schrader-EG53MA4/Toyota (Faktor 2 für Manchester-Kodierung fehlt, Check läuft vor
+      `bitmap_seek_bits()`) — **plus einen dritten, eigenständigen Mangel, der in keiner der
+      fünf bereits behobenen Dateien so vorhanden ist**: der Check subtrahiert nichts für die
+      18-Bit-`sync_pattern`-Länge, selbst im günstigsten Fall (Offset 0) wäre der tatsächliche
+      Mindestbedarf `10+8*8*2`=138 Rohbits statt der verlangten 64 — eine Lücke von 74 Bits.
+      Unabhängige Zweitbestätigung in derselben Datei: `info->pulses_count = (off+8*8*2) -
+      info->start_off;` verwendet bereits korrekt den Faktor `8*8*2`.
+- [x] Minimal-invasiver Patch
+      (`ideas/protoview-schrader-tpms-decoder-length-check-fix/schrader_c.patch`): neue Prüfung
+      `if (off + 8*8*2 > numbits) return false;` nach dem Sync-Skip eingefügt (ausgewertet an
+      der echten Trefferposition plus Skip, mit korrekter Konstante). Gegen drei frische,
+      unabhängige Zweitkopien von `antirez/protoview`
+      (`fd2f6edd43cb813c37a7d912c7dd88f9732d298f`) per `git apply --check`/`git apply` UND per
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in allen drei
+      Kopien und beiden Prüfmethoden byte-identisch.
+- [x] Host-Repro (`ideas/repro-protoview-schrader-tpms-decoder-length-check-fix/repro.c`): alle
+      Bitmap-Primitiven, `convert_from_line_code()` und `crc8()` wörtlich aus `signal.c`/`crc.c`
+      übernommen, `decode()` in drei Varianten (ALT/MID/NEU). Fünf Szenarien: Sync-Treffer bei
+      Offset 0 mit 5-von-8-Bytes-Abbruch (ALT meldet fälschlich Erfolg mit `0xDE`/`0xAD`-Marker
+      in Pressure/Temperature, Tire-ID bleibt echt; MID und NEU lehnen hier beide korrekt ab);
+      isolierter dritter Mangel bei identischem Offset 0 mit `numbits` exakt auf MID's bloßer
+      Schwelle (MID akzeptiert fälschlich, da der Sync-Längen-Abzug komplett fehlt; nur NEU
+      lehnt korrekt ab); identischer Bytes-Schnitt bei Sync-Treffer Offset 250 (ALT **und MID**
+      melden beide fälschlich Erfolg); vollständige echte Aufnahme (alle drei dekodieren
+      identisch und korrekt, Regressionsprobe); grob zu kurze Aufnahme (alle drei lehnen ab).
+      Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `23/23 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine Compiler-Warnungen,
+      keine Sanitizer-Befunde.
+- [x] `ideas/protoview-schrader-tpms-decoder-length-check-fix.md` angelegt (Was/Nutzen/
+      Betroffene Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      `ideas/protoview-digital-signal-tool-app-status.md` (Abschnitt "Fortsetzung")
+      aktualisiert: TPMS-Vorab-Check-Cluster (Citroen/Ford/Renault/Schrader-EG53MA4/Toyota/
+      Schrader-Basis) jetzt vollständig abgearbeitet.
+- [ ] Lokal zu tun: Patch gegen die eigene `antirez/protoview`-Kopie anwenden (zusätzlich zu den
+      bereits dokumentierten `furi_hal_subghz_load_preset()`-, B4B1-, KeeLoq-, Citroen-, Ford-,
+      Renault-, Schrader-EG53MA4- und Toyota-Fixes), `./fbt launch_app APPSRC=protoview` bauen.
+      Funktionstest mit einem eigenen Basis-Schrader-TPMS-Reifendrucksensor (443,92 MHz OOK,
+      120µs Pulslänge): "Tire ID"/"Pressure kpa"/"Temperature C" müssen über mehrere Empfänge
+      desselben Sensors hinweg konstant und plausibel bleiben; ein vollständig empfangenes
+      Signal muss identisch zum Stand vor dem Fix dekodiert werden (Regressionsprobe).
+- [ ] Weiterhin offen: die Bit-Edit-/Keyboard-Ansicht von ProtoView selbst (anderer Teil der
+      App, nicht Teil des TPMS-/Protokoll-Decoder-Vorab-Check-Musters). Unverändert aus
+      vorherigen Sitzungen: `texkom` Phase 5 lokaler Build-/Funktionstest,
+      NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465, LFRFID-Hitag-S-Dispatch-Integration
+      (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration (blockiert an fehlender
+      Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.

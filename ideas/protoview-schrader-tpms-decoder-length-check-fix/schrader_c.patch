@@ -1,0 +1,20 @@
+diff --git a/protocols/tpms/schrader.c b/protocols/tpms/schrader.c
+index 8cf7b6b..f73bd23 100644
+--- a/protocols/tpms/schrader.c
++++ b/protocols/tpms/schrader.c
+@@ -35,6 +35,15 @@ static bool decode(uint8_t *bits, uint32_t numbytes, uint32_t numbits, ProtoView
+                   that we have the first byte of data with the sync nibble
+                   0011 = 0x3. */
+ 
++    /* The check above ("numbits < 64") runs before this offset is known
++     * and, on top of that, never accounts for the 2x expansion of
++     * Manchester encoding at all: the payload below is 8 raw bytes, i.e.
++     * 64 decoded bits / 128 raw bits, starting at this offset -- not 64
++     * raw bits from the start of the whole capture. Re-check here, at the
++     * real decode start offset, with the correct magnitude, before
++     * decoding. */
++    if (off + 8*8*2 > numbits) return false;
++
+     uint8_t raw[8];
+     uint8_t id[4];
+     uint32_t decoded =
