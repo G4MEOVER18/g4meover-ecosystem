@@ -10260,6 +10260,79 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       des heltec-v4-hub-Apple-BLE-Spam-Längen-Fixes, lokaler Test des hier gelieferten
       FAAC-SLH-Override-Anschlusses.
 
+## Firmware-Feature-Mining: SubGhzBlockGenericGlobal Phase 12 — Security+ 2.0 als zehntes Nachzieh-Protokoll angeschlossen (BACKLOG-Nachtrag)
+
+- [x] Konsistenzfund aus der Phase-13-Sitzung (Nice FloR-S) aufgegriffen und hier nachgetragen:
+      zwischen dieser Eintragung (Phase 11, FAAC SLH) und der direkt folgenden
+      `flipperbridge`-App-Verbesserung fehlte der BACKLOG.md-Abschnitt zu Phase 12 vollständig,
+      obwohl der zugehörige Commit sowie der vollständige Dokumentationsabschnitt ("Phase 12:
+      Security+ 2.0", "Verifikation Phase 12") in
+      `firmware-mining/subghz-block-generic-global-override-port.md` seit der ursprünglichen
+      Sitzung bestehen. Aus diesem bestehenden Dokumentationsabschnitt rekonstruiert, nicht neu
+      geprüft — der Fund selbst wurde zuerst in der Phase-13-Eintragung notiert und seitdem in
+      sieben aufeinanderfolgenden Reports unverändert als offener Rückstellpunkt mitgeschleppt.
+- [x] Von den nach Phase 11 verbliebenen zwei echten SubGhzBlockGenericGlobal-Nachzieh-
+      Kandidaten (Secplus v2: 1133 Diff-Zeilen, Nice FloR-S: 1284) wurde Secplus v2 als Phase 12
+      angeschlossen — Nice FloR-S blieb der letzte verbliebene Kandidat für die spätere Phase 13.
+      Beim Diff meiner eigenen `secplus_v2.c` gegen Unleasheds `dev`-Branch zeigte sich dieselbe
+      Grundsituation wie bei Secplus v1 (Phase 4): meine eigene
+      `subghz_protocol_secplus_v2_encode()` fährt noch die ältere, `multicntr`-basierte
+      Zählerlogik mit der Resync-Dreifallunterscheidung bei `cnt == 0`, die Unleasheds eigener
+      Standard-Branch inzwischen durch eine schlankere Fassung (reiner Clamp, keine
+      Dreifallunterscheidung mehr) ersetzt hat — ein blinder Dateiersatz hätte diese eigene,
+      unveränderte Logik ersatzlos gelöscht. Den weit überwiegenden Teil des 1133-Zeilen-
+      Gesamtdiffs macht eine komplett eigenständige, bei mir gar nicht vorhandene Zusatzfunktion
+      aus: ein "86-Bit (Keypad)"-Nachrichtenformat für Tastenfeld-Fernbedienungen mit eigenem
+      PIN-Code — ein eigenständiges Protokollmerkmal für eine andere Geräteklasse, kein
+      Override-Bezug, bewusst nicht Teil dieser Portierung (dieselbe Begründung wie bei
+      Unleasheds separatem `common.c`-Umbau in allen bisherigen Phasen).
+- [x] Additiv, zwei Anschlussstellen in meiner eigenen `secplus_v2.c`: ein
+      `subghz_block_generic_global_button_override_get()`-Aufruf in
+      `subghz_protocol_secplus_v2_encode()` direkt nach der bestehenden, Custom-Button-
+      abhängigen `instance->generic.btn`-Zuweisung und vor dem bestehenden Aufbau von
+      `fixed_1[1]`; ein vorangestellter `subghz_block_generic_global_counter_override_get()`-
+      Zweig vor der bestehenden, durch `furi_hal_subghz_get_rolling_counter_mult() !=
+      -0x7FFFFFFF`-gegateten Standard-/OFEX-Kette. Wie bei KeeLoq (Phase 2) und Secplus v1
+      (Phase 4) kein `bypass`-Mechanismus nötig (kein eigenständiges Mehrfach-Zählermodus-
+      Feature wie bei CAME Atomo/Alutech AT-4N/Nice FloR-S). `get_string()`-Push-Block:
+      `cnt_length_bit` 28 (realer, aus der 18-Trit-Basis-3-Kodierung zurückgerechneter
+      Zählerbereich), `btn_length_bit` 8 — erst das zweite der zehn bisher angeschlossenen
+      Protokolle mit einer anderen Breite als 16 Bit (nach FAAC SLHs 20-Bit-Zähler, Phase 11)
+      und das erste mit voller Byte-Breite statt Nibble für die Taste.
+- [x] Patch `connective-patches/secplus_v2_c.patch` (18 Zeilen Hinzufügung, 1 Löschung) per
+      `git apply --check`/real sowie `patch -p1 --dry-run`/real gegen zwei unabhängige, frische
+      Zweitkopien von `G4MEOVER18/G4MEOVER-FW` (`main`, Commit
+      `b359f6fc32f282ce7217dd2d48a4e3478771852e`) angewendet — beide Ergebnisse per `md5sum`
+      byte-identisch zueinander und zur mitgelieferten Zieldatei bestätigt
+      (`8e0446f3e898371df92980cc0fcaa27b`).
+- [x] Host-Repro (`firmware-mining/repro-subghz-block-generic-global-override-port-phase12/`):
+      gegen die tatsächliche, unveränderte Phase-1-`generic.c` gebaut, neue Anschlussstelle per
+      `sed`-Zeilenbereich byte-identisch aus der gepatchten Zieldatei extrahiert. 27 Prüfungen
+      (Tasten-Override, Regression ohne Tasten-Override, Zähler-Override im Standard-Modus,
+      Zähler-Override bei aktivem OFEX-Sentinel, Regression aller realen `multicntr`-Unterfälle
+      inkl. der drei `cnt==0`-Resync-Teilfälle, beide Overrides gleichzeitig, `get_string()`-
+      Push-Block für zwei Wertepaare, Reihenfolge-Abhängigkeit `cnt_length_bit`/`btn_length_bit`
+      vor dem ersten `_override_get()`-Aufruf) unter `gcc -std=c17 -Wall -Wextra -O0`/`-O1
+      -fsanitize=address,undefined -fno-sanitize-recover=undefined` bestanden, identischer
+      Output beider Optimierungsstufen, keine Compiler-Warnungen, keine Sanitizer-Befunde,
+      `g_unexpected_stub_calls` bleibt bei 0.
+- [x] Dokumentiert in `firmware-mining/subghz-block-generic-global-override-port.md`
+      ("Update (Phase 12)", "Phase 12: Security+ 2.0", "Verifikation Phase 12", Risiko-Punkt
+      "Secplus v2 (Phase 12)"). Von den ursprünglich gezählten ~15 Rolling-Code-Protokollen
+      bleibt nach dem jetzt angeschlossenen Secplus v2 noch 1 echter Kandidat offen: Nice
+      FloR-S (als Phase 13 angeschlossen).
+- [ ] Risiko (unverändert aus dem bestehenden Dokumentationsabschnitt): die mitportierte
+      `multicntr`-Logik ist bewusst die ältere, bei Unleashed selbst inzwischen abgelöste
+      Fassung — kein durch diesen Port eingeführtes Verhalten, sondern dieselbe Alt-Logik, die
+      auch ohne Override bereits läuft; der Override ersetzt sie für einen Durchlauf vollständig
+      und ist davon nicht betroffen. Das "86-Bit (Keypad)"-Nachrichtenformat bleibt bei mir
+      vollständig fehlend.
+- [ ] Lokal zu tun: `connective-patches/secplus_v2_c.patch` gegen die eigene
+      `lib/subghz/protocols/secplus_v2.c` anwenden, `ufbt`/`fbt firmware_all` bauen. Mit einem
+      echten Security+-2.0-Signal zunächst ohne Override senden (unverändertes Verhalten),
+      danach über das Signal-Settings-Menü Taste und/oder Zähler überschreiben und erneut
+      senden — der überschriebene Wert muss im gesendeten Rahmen ankommen.
+
 ## App-Verbesserung: g4meover-companion / flipperbridge — `storage_send()` meldet jede leere Datei fälschlich als Fehler
 
 - [x] `ProtoPirate` (eigenes Repo, `main`, Commit `e3d9da5`) für diese Sitzung zunächst
