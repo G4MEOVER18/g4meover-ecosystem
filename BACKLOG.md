@@ -12553,3 +12553,97 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — UkfeRfRespRelayed löst überhaupt kein Notification-Feedback aus
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 03:21 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst (identisch mit `origin/main`) vorgefunden — auf
+      `main` gewechselt und per Fast-Forward synchronisiert.
+- [x] Den in `rf-response-ack-result-ignored-feedback-fix.md` unter "Offen"
+      zurückgestellten Nebenfund aufgegriffen: `UkfeRfRespRelayed` (`rf/ukfe_rf.h:79`,
+      "args: uint8 orig_cmd, uint8 relay_ok") loggt `relay_ok` korrekt in die
+      `[RELAY]`-Zeile, löst in `uart_comm.c:40-43` aber überhaupt kein
+      `notification_message()` aus — weder grün noch rot, unabhängig vom Wert.
+- [x] Zurückgestelltes Entscheidungskriterium aufgelöst (ob Relay-Quittungen
+      überhaupt ein eigenes LED-Signal bekommen sollen): Payload-Form von
+      `UkfeRfRespRelayed` (`orig_cmd`, `relay_ok`) ist identisch zu der von
+      `UkfeRfRespAck` (`orig_cmd`, `result`) — beide fallen pro ausgelöstem Befehl
+      genau einmal an, keine periodische Telemetrie wie `UkfeRfRespStatus`. Ohne
+      Hub-/Satelliten-Firmware-Quelltext in diesem Ökosystem nicht weiter belegbar,
+      ob Relay-Quittungen in der Praxis häufiger auftreten — Entscheidung daher nach
+      demselben, bereits etablierten Muster wie bei `UkfeRfRespAck` getroffen
+      (grün/rot), mit einer möglichen künftigen Verfeinerung (eigene Sequenz) als
+      offenem, rein additivem Folgeschritt vermerkt.
+- [x] Fix: `orig_cmd` und `relay_ok` werden vor dem `snprintf()` in lokale Variablen
+      extrahiert und `relay_ok` zusätzlich für die Wahl der Notification-Sequenz
+      ausgewertet (`relay_ok ? sequence_blink_green_100 : sequence_blink_red_100`) —
+      kein neuer Include nötig, beide Sequenzen bereits über
+      `notification/notification_messages.h` (via `lora_ukfe.h`) verfügbar.
+      Logzeilenformat unverändert. Bewusst jeder von Null verschiedene Wert als
+      Erfolg gewertet (boolesche "_ok"-Konvention), nicht nur exakt `1`.
+- [x] Patch (`app-improvements/lora-ukfe/rf-response-relayed-no-feedback-fix/uart_comm.patch`)
+      gegen zwei frische, unabhängige Zweitkopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `uart_comm.c` in beiden Kopien
+      identisch (`991d0b3b438e2840ddcb9d204fd714b9`). Überschneidet sich nicht mit dem
+      Hunk des noch nicht übernommenen `UkfeRfRespAck`-Fixes (andere `case`-
+      Verzweigung) — beide Patches unabhängig voneinander anwendbar.
+- [x] Host-Repro (`app-improvements/lora-ukfe/repro-rf-response-relayed-no-feedback/repro.c`):
+      Relayed-Zweig 1:1 mit den realen `UkfeRfMessage`/`UkfeRfResp`-Definitionen
+      nachgebaut, `notification_message()` durch Festhalten der gewählten Sequenz
+      (NONE/GREEN/RED) ersetzt. Fünf Szenarien (erfolgreiche Weiterleitung `ok=1` —
+      ALT bleibt stumm, NEU grün; fehlgeschlagene Weiterleitung `ok=0` — ALT bleibt
+      stumm, NEU rot; beliebiger anderer truthy Wert `ok=255`; truncated Frame ohne
+      `relay_ok`-Byte fällt bewusst auf `relay_ok=0` zurück und damit auf ROT, nicht
+      GRÜN — umgekehrter Default verglichen mit dem `UkfeRfRespAck`-Fix, aber
+      konsistent mit der eigenen 0-Bedeutung des Feldes; komplett leerer Frame).
+      Unter `gcc -std=c11 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: alle fünf Szenarien
+      bestanden, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `app-improvements/lora-ukfe/rf-response-relayed-no-feedback-fix.md` angelegt
+      (Was/Nutzen/Betroffene Dateien/Patch/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      Neuer Nebenfund dabei vermerkt (siehe "Offen"): `rf/RF_PROTOCOL.md` §4
+      (Antworttabelle) listet `UkfeRfRespRelayed` (0x82) gar nicht auf, obwohl der
+      Header es seit Einführung des Binärprotokolls kennt — reine Dokumentationslücke,
+      kein Code-Fund.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-App-Kopie anwenden (unabhängig
+      vom noch nicht übernommenen `UkfeRfRespAck`-Patch), mit `ufbt`/`fbt launch_app
+      APPSRC=lora_ukfe` bauen. Funktionaler Test: Hub/Satelliten-Firmware (oder ein
+      Testskript) einmal `UkfeRfRespRelayed` mit `relay_ok=1` und einmal mit
+      `relay_ok=0` senden lassen — vor dem Patch bleibt die LED in beiden Fällen
+      dunkel, nach dem Patch blinkt sie im Erfolgsfall grün und im Fehlerfall rot,
+      bei unverändertem Logtext.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §4 um
+      `UkfeRfRespRelayed` ergänzen, Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-
+      Anschlüsse/Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7
+      lokale Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (siehe oben, "Risiko" in der neuen
+      Fund-Datei).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
