@@ -12724,3 +12724,79 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — RF_PROTOCOL.md §3 listet die komplette Bluetooth/BLE-Kategorie (0x3x) nicht auf
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 11:24 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden, dabei 8 lokale Commits
+      entdeckt, die nie auf `origin/main` gelandet waren (reiner
+      Fast-Forward-Nachstand ohne Divergenz) — Commits per Fast-Forward auf
+      `main` übernommen und nach `origin/main` gepusht, bevor neue Arbeit
+      begonnen wurde.
+- [x] Den mehrfach zurückgestellten größeren Rückstellpunkt
+      ("`RF_PROTOCOL.md` §3 deutlich unvollständiger als §4, Kategorie für
+      Kategorie abzuarbeiten") aufgegriffen und als ersten Teilschritt genau
+      eine Kategorie behoben: Bluetooth/BLE. §3 endet bei BEACON_SPAM (0x24) —
+      die vier BLE-Befehle aus `rf/ukfe_rf.h` (`UkfeRfCmdBleScan`/`BleSpam`/
+      `SourApple`/`BleSniff`, 0x30–0x33) fehlen vollständig, obwohl sie über
+      `command_catalog.h` (`FN_BLE[]`) und `scenes/scene_menu.c::send_fn()`
+      bereits produktiv im Menü erreichbar sind. Per
+      `grep -rn "0x30\|0x31\|0x32\|0x33\|UkfeRfCmdBle\|UkfeRfCmdSourApple"`
+      über den gesamten Baum bestätigt; `json_parse.c` kennt keinen der vier
+      Befehle (kein JSON-Vorbild, anders als bei `UkfeRfRespRelayed`).
+- [x] Fix: vier Tabellenzeilen in §3 ergänzt, byte-sortiert direkt nach
+      BEACON_SPAM (0x24) angehängt — Werte, Argumentbreite und die vier
+      `BLE_SPAM`-Modi (Apple/Android/Samsung/Windows) wortgetreu aus
+      `rf/ukfe_rf.h` und `command_catalog.h` übernommen, "entspricht altem
+      JSON" für alle vier Zeilen `–`, keine andere Zeile verändert.
+- [x] Patch (`app-improvements/lora-ukfe/rf-protocol-doc-commands-table-ble-missing-fix/RF_PROTOCOL.patch`)
+      gegen zwei frische, unabhängige Kopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `rf/RF_PROTOCOL.md` in
+      beiden Kopien identisch (`16fb01285b4b6fd63ae8d4c2f9aef67c`). Andere
+      Tabellenzeilen als der bereits vorhandene
+      `rf-protocol-doc-relayed-missing-fix`-Patch (§4 statt §3) — kein
+      Überschneidungsrisiko mit den noch nicht lokal übernommenen Patches.
+- [x] `app-improvements/lora-ukfe/rf-protocol-doc-commands-table-ble-missing-fix.md`
+      angelegt (Was/Nutzen/Betroffene Dateien/Patch/Risiko/Testhinweis/
+      Quelle/Offen). Kein Host-Repro nötig/erstellt — reine
+      Markdown-Tabellenänderung ohne Code- oder Protokollverhalten,
+      vollständig durch Gegenlesen gegen `rf/ukfe_rf.h`/`command_catalog.h`
+      verifizierbar.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), `git diff`/Markdown-Vorschau gegenlesen,
+      committen. Kein Build/Flash nötig.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3 um die
+      verbleibenden Kategorien (GPS 0x4x, USB/HID 0x5x, LoRaWAN 0x60, Remote-ID 0x2B,
+      sowie Nachzügler 0x06/0x07/0x11/0x12–0x16/0x25–0x2A) ergänzen,
+      Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`), lokaler
+      Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus einer früheren Sitzung).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
