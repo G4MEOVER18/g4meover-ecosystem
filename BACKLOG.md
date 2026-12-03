@@ -12647,3 +12647,80 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — RF_PROTOCOL.md §4 listet UkfeRfRespRelayed (0x82) nicht auf
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 07:29 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden (identisch mit `origin/main`
+      nach `git fetch`, lokaler `main`-Zeiger lag 7 Commits zurück) — auf `main`
+      gewechselt und per Fast-Forward auf `origin/main` (`03e71e3`) synchronisiert.
+- [x] Den in `rf-response-relayed-no-feedback-fix.md` unter "Offen"
+      zurückgestellten Dokumentationsfund aufgegriffen: `rf/RF_PROTOCOL.md` §4
+      listet ACK (0x80), STATUS_RESP (0x81), PAYLOAD_ITEM (0x84), SCAN_HIT (0x90),
+      aber nicht RELAYED (0x82) — obwohl `rf/ukfe_rf.h` (`UkfeRfRespRelayed = 0x82`)
+      und `uart_comm.c` (`handle_rf_response()`, Fall `UkfeRfRespRelayed`) dieses
+      Antwort-Byte bereits seit Einführung des Binärprotokolls behandeln. Per
+      `grep -rn "0x82\|RespRelayed"` über den gesamten Baum bestätigt: der Header
+      ist die einzige vollständige Quelle, `RF_PROTOCOL.md` die einzige
+      Referenzdokumentation mit der Lücke.
+- [x] Fix: eine Tabellenzeile in §4 ergänzt, byte-sortiert zwischen STATUS_RESP
+      (0x81) und PAYLOAD_ITEM (0x84) eingefügt — Payload-Beschreibung
+      (`orig_cmd 1B, relay_ok 1B (0=nicht ok)`) wortgetreu aus dem bereits
+      vorhandenen Kommentar in `rf/ukfe_rf.h` übernommen, keine andere Zeile
+      verändert.
+- [x] Patch (`app-improvements/lora-ukfe/rf-protocol-doc-relayed-missing-fix/RF_PROTOCOL.patch`)
+      gegen zwei frische, unabhängige Kopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `rf/RF_PROTOCOL.md` in
+      beiden Kopien identisch (`2c25c3048fac39f39a84c13451e8829b`). Andere Datei
+      als die beiden noch nicht lokal übernommenen `uart_comm.c`-Patches
+      (`UkfeRfRespAck`/`UkfeRfRespRelayed`-Feedback-Fixes) — unabhängig
+      anwendbar.
+- [x] `app-improvements/lora-ukfe/rf-protocol-doc-relayed-missing-fix.md` angelegt
+      (Was/Nutzen/Betroffene Dateien/Patch/Risiko/Testhinweis/Quelle/Offen). Kein
+      Host-Repro nötig/erstellt — reine Markdown-Tabellenänderung ohne Code- oder
+      Protokollverhalten, vollständig durch Gegenlesen gegen `rf/ukfe_rf.h`
+      verifizierbar.
+- [x] Neuer, größerer Rückstellpunkt dabei vermerkt (siehe "Offen" in der neuen
+      Fund-Datei): `RF_PROTOCOL.md` §3 (Commands-Tabelle) listet nur 11 der
+      inzwischen ~38 in `rf/ukfe_rf.h` definierten `UkfeRfCmd`-Werte — ganze
+      Kategorien (BLE 0x3x, GPS 0x4x, USB/HID 0x5x, LoRaWAN 0x6x, Remote-ID 0x2B)
+      fehlen vollständig. Deutlich größere Nachzieh-Arbeit als die hier behobene
+      einzelne §4-Lücke — bewusst nicht mitbehoben, eigener Rückstellpunkt für
+      eine künftige Sitzung.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), `git diff`/Markdown-Vorschau gegenlesen,
+      committen. Kein Build/Flash nötig.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3
+      (Commands-Tabelle) um die fehlenden ~27 `UkfeRfCmd`-Werte ergänzen,
+      Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`), lokaler
+      Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus der Vorsitzung).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
