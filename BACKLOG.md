@@ -12800,3 +12800,82 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — GPS-Kategorie (0x4x) in command_catalog.h fehlt komplett, zwei Befehle permanent unerreichbar
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 15:26 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden — Vergleich mit `origin/main`
+      nach `git fetch` ergab exakte Gleichheit (`ec6f769`), der Push der
+      Vorsitzung war also bereits angekommen, nur der lokale `main`-Zeiger war
+      veraltet. Per `git checkout main && git merge --ff-only origin/main`
+      synchronisiert, kein Fast-Forward/Push nötig.
+- [x] Den in der letzten Sitzung vermerkten nächsten Teilschritt der
+      `RF_PROTOCOL.md` §3 Kategorie-für-Kategorie-Serie aufgegriffen: GPS
+      (0x4x). `G4MEOVER18/lora-ukfe` (main, `7a03e343`, unverändert) frisch
+      geklont, `rf/ukfe_rf.h` zeigt zwei Befehle (`UkfeRfCmdGpsStatus` 0x40,
+      `UkfeRfCmdGpsWardrive` 0x41). Anders als bei BLE per
+      `grep -rn "GpsStatus\|GpsWardrive\|UkfeRfCmdGps"` über den gesamten Baum
+      bestätigt: **kein** Treffer außerhalb von `rf/ukfe_rf.h` — kein
+      `command_catalog.h`-Eintrag, keine Scene-/`uart_comm.c`-Referenz. Anders
+      als der BLE-Fund (dort nur Doku-Lücke, Befehle bereits im Menü
+      erreichbar) ist dies eine Code-Lücke: beide Befehle sind seit Einführung
+      toter Code, vom Flipper-Menü aus nicht ausführbar, da `scene_menu.c`
+      sein Menü ausschließlich generisch aus `CATALOG[]` aufbaut.
+- [x] Fix: `command_catalog.h` um `FN_GPS[]` (beide Befehle ohne Argument) und
+      eine `UKFE_CAT("GPS", FN_GPS)`-Zeile zwischen "Drohnen/RID" und
+      "LoRaWAN/TTN" ergänzt. Menü-Label `[Roadmap]` bewusst nach dem
+      bestehenden `FN_SUBGHZ[]`-Vorbild gewählt statt ein Geräte-Tag
+      (`[V4]`/`[V3]`/`[V4+V3]`) zu erraten — im gesamten Baum ist nirgends
+      festgelegt, welches Gerät die GPS-Hardware trägt.
+- [x] Patch (`app-improvements/lora-ukfe/command-catalog-gps-category-missing-fix/command_catalog.patch`)
+      gegen zwei frische, unabhängige Kopien per `git apply --check`/`git apply`
+      UND `patch -p1 --dry-run`/`patch -p1` verifiziert, `md5sum` der gepatchten
+      `command_catalog.h` in beiden Kopien identisch
+      (`ac1272ce785f6cdd6661a4cace8baa50`).
+- [x] Host-Repro (`app-improvements/lora-ukfe/repro-command-catalog-gps-category-missing-fix/repro.c`):
+      den generischen `CATALOG[]`-Durchlauf aus `scene_menu.c` nachgebaut,
+      zeigt beide Cmds im ALT-Katalog unauffindbar, im NEU-Katalog mit
+      korrektem `cmd`-Byte/`has_arg=false` auffindbar, plus
+      `memcmp()`-Regressionscheck, dass alle vier Bestands-Kategorien
+      byte-identisch bleiben. Bei `-O0` und `-O1` identischer Output, keine
+      Warnungen, keine Sanitizer-Befunde (`-fsanitize=address,undefined`).
+- [x] `app-improvements/lora-ukfe/command-catalog-gps-category-missing-fix.md`
+      angelegt (Was/Nutzen/Betroffene Dateien/Patch/Host-Repro/Risiko/
+      Testhinweis/Quelle/Offen).
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), mit `ufbt`/`fbt` bauen, flashen, neue
+      "GPS"-Kategorie im Menü sehen, beide Einträge auslösen und per
+      UART-Sniff `cmd=0x40`/`0x41` ohne Argument-Bytes bestätigen.
+- [ ] Danach als eigener, nächster Teilschritt zurückgestellt: `RF_PROTOCOL.md`
+      §3 um die GPS-Zeile ergänzen (analog zum BLE-Nachzug) — bewusst erst
+      nach lokaler Übernahme dieses Patches, sonst wäre die Doku-Zeile vor der
+      Code-Änderung irreführend (Befehl noch nicht sendbar).
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3 um die
+      verbleibenden Kategorien (USB/HID 0x5x, LoRaWAN 0x60, Remote-ID 0x2B, sowie
+      Nachzügler 0x06/0x07/0x11/0x12–0x16/0x25–0x2A) ergänzen (GPS siehe oben, eigener
+      Teilschritt), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`),
+      lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus einer früheren Sitzung), welches
+      Gerät (V4/V3/beide) die physische GPS-Hardware trägt (Voraussetzung für ein
+      Geräte-Tag statt `[Roadmap]` bei der neuen GPS-Kategorie), der eigentliche
+      GPS-Executor auf Hub/Satellit (nicht Gegenstand dieses Fixes).
