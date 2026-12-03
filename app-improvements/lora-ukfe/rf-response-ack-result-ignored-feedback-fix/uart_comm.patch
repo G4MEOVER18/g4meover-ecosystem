@@ -1,0 +1,23 @@
+diff --git a/uart_comm.c b/uart_comm.c
+index 8c7a8bf..e4ec02e 100644
+--- a/uart_comm.c
++++ b/uart_comm.c
+@@ -19,11 +19,14 @@ static void uart_rx_callback(FuriHalSerialHandle* handle, FuriHalSerialRxEvent e
+ static void handle_rf_response(LораUkfeApp* app, const UkfeRfMessage* m) {
+     char line[96];
+     switch(m->cmd) {
+-    case UkfeRfRespAck:
+-        snprintf(line, sizeof(line), "[ACK] cmd=0x%02X res=%u",
+-            m->arg_len > 0 ? m->args[0] : 0, m->arg_len > 1 ? m->args[1] : 0);
+-        notification_message(app->notifications, &sequence_blink_green_100);
++    case UkfeRfRespAck: {
++        uint8_t orig_cmd = m->arg_len > 0 ? m->args[0] : 0;
++        uint8_t res = m->arg_len > 1 ? m->args[1] : 0;
++        snprintf(line, sizeof(line), "[ACK] cmd=0x%02X res=%u", orig_cmd, res);
++        notification_message(
++            app->notifications, res == 0 ? &sequence_blink_green_100 : &sequence_blink_red_100);
+         break;
++    }
+     case UkfeRfRespStatus: {
+         uint8_t mode = m->arg_len > 0 ? m->args[0] : 0;
+         uint8_t busy = m->arg_len > 1 ? m->args[1] : 0;
