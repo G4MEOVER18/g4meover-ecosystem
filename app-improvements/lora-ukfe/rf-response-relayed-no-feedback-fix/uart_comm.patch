@@ -1,0 +1,22 @@
+diff --git a/uart_comm.c b/uart_comm.c
+index 8c7a8bf..0dfc4a1 100644
+--- a/uart_comm.c
++++ b/uart_comm.c
+@@ -37,10 +37,14 @@ static void handle_rf_response(LораUkfeApp* app, const UkfeRfMessage* m) {
+         view_dispatcher_send_custom_event(app->view_dispatcher, 0x10);
+         break;
+     }
+-    case UkfeRfRespRelayed:
+-        snprintf(line, sizeof(line), "[RELAY] cmd=0x%02X ok=%u",
+-            m->arg_len > 0 ? m->args[0] : 0, m->arg_len > 1 ? m->args[1] : 0);
++    case UkfeRfRespRelayed: {
++        uint8_t orig_cmd = m->arg_len > 0 ? m->args[0] : 0;
++        uint8_t relay_ok = m->arg_len > 1 ? m->args[1] : 0;
++        snprintf(line, sizeof(line), "[RELAY] cmd=0x%02X ok=%u", orig_cmd, relay_ok);
++        notification_message(
++            app->notifications, relay_ok ? &sequence_blink_green_100 : &sequence_blink_red_100);
+         break;
++    }
+     default:
+         snprintf(line, sizeof(line), "[RX] cmd=0x%02X ctr=%lu alen=%u",
+             m->cmd, (unsigned long)m->counter, m->arg_len);

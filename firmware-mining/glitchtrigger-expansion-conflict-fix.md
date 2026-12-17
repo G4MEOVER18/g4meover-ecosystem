@@ -205,8 +205,9 @@ Einsatz kommt (CONSTRAINTS Punkt 5). Keine Kartendaten oder echten Zugangsdaten 
 - Lokale Bauprobe sowie Beschaffung/Aufbau der MOSFET-/Gate-Driver-Crowbar-Stufe für den
   eigentlichen Hardware-Test weiterhin offen (siehe `ideas/glitchtrigger-fault-injection-app-
   status.md`, Abschnitt Testhinweis/Wiring).
-- Der compoundierende UI-Befund (kein sichtbarer Unterschied zwischen "Auto-Hit angefordert" und
-  "Auto-Hit-UART tatsächlich verbunden") bleibt als eigener Rückstellpunkt offen.
+- **Erledigt:** der compoundierende UI-Befund (kein sichtbarer Unterschied zwischen "Auto-Hit
+  angefordert" und "Auto-Hit-UART tatsächlich verbunden") ist jetzt additiv gepatcht, siehe
+  `firmware-mining/glitchtrigger-sweep-auto-hit-status-fix.md`.
 - Übrige Quelldateien (Puls-Engine, Fault-Map, Storage, alle Szenen/Views) vollständig
   gelesen und bis auf die beiden hier behandelten Funde ohne weiteren Speicherfehler/Logikfund —
   Details in `ideas/glitchtrigger-fault-injection-app-status.md`.

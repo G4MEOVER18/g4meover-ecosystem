@@ -1,0 +1,11 @@
+--- a/can_tools/cantools_app.c
++++ b/can_tools/cantools_app.c
+@@ -475,7 +475,7 @@
+     const char* src = furi_string_get_cstr(s);
+     for(size_t i = 0; src[i] != '\0'; i++) {
+         char c = src[i];
+-        if((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'z') || (c >= '0' && c <= '9') ||
++        if((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            (c == '_')) {
+             furi_string_push_back(clean, c);
+         } else {

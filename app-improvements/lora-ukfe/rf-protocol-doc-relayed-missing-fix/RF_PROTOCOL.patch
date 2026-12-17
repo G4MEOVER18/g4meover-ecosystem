@@ -1,0 +1,12 @@
+diff --git a/rf/RF_PROTOCOL.md b/rf/RF_PROTOCOL.md
+index a9689ed..1e44577 100644
+--- a/rf/RF_PROTOCOL.md
++++ b/rf/RF_PROTOCOL.md
+@@ -41,6 +41,7 @@ Funk-Steuerkanal zwischen **Flipper (CC1101)** und **Heltec LoRa v3 (SX1262)** 
+ |---|---|---|
+ | ACK | 0x80 | orig_cmd 1B, result 1B (0=ok) |
+ | STATUS_RESP | 0x81 | mode 1B, busy 1B, batt 1B, rssi 1B |
++| RELAYED | 0x82 | orig_cmd 1B, relay_ok 1B (0=nicht ok) — Hub/Relay-Empfangsquittung |
+ | PAYLOAD_ITEM | 0x84 | idx 1B, name-string (ALEN) |
+ | SCAN_HIT | 0x90 | freq/ch 4B, rssi 1B |
+ Responses tragen denselben COUNTER wie der auslösende Befehl (Zuordnung).

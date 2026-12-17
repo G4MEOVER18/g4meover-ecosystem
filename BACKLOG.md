@@ -10260,6 +10260,79 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       des heltec-v4-hub-Apple-BLE-Spam-Längen-Fixes, lokaler Test des hier gelieferten
       FAAC-SLH-Override-Anschlusses.
 
+## Firmware-Feature-Mining: SubGhzBlockGenericGlobal Phase 12 — Security+ 2.0 als zehntes Nachzieh-Protokoll angeschlossen (BACKLOG-Nachtrag)
+
+- [x] Konsistenzfund aus der Phase-13-Sitzung (Nice FloR-S) aufgegriffen und hier nachgetragen:
+      zwischen dieser Eintragung (Phase 11, FAAC SLH) und der direkt folgenden
+      `flipperbridge`-App-Verbesserung fehlte der BACKLOG.md-Abschnitt zu Phase 12 vollständig,
+      obwohl der zugehörige Commit sowie der vollständige Dokumentationsabschnitt ("Phase 12:
+      Security+ 2.0", "Verifikation Phase 12") in
+      `firmware-mining/subghz-block-generic-global-override-port.md` seit der ursprünglichen
+      Sitzung bestehen. Aus diesem bestehenden Dokumentationsabschnitt rekonstruiert, nicht neu
+      geprüft — der Fund selbst wurde zuerst in der Phase-13-Eintragung notiert und seitdem in
+      sieben aufeinanderfolgenden Reports unverändert als offener Rückstellpunkt mitgeschleppt.
+- [x] Von den nach Phase 11 verbliebenen zwei echten SubGhzBlockGenericGlobal-Nachzieh-
+      Kandidaten (Secplus v2: 1133 Diff-Zeilen, Nice FloR-S: 1284) wurde Secplus v2 als Phase 12
+      angeschlossen — Nice FloR-S blieb der letzte verbliebene Kandidat für die spätere Phase 13.
+      Beim Diff meiner eigenen `secplus_v2.c` gegen Unleasheds `dev`-Branch zeigte sich dieselbe
+      Grundsituation wie bei Secplus v1 (Phase 4): meine eigene
+      `subghz_protocol_secplus_v2_encode()` fährt noch die ältere, `multicntr`-basierte
+      Zählerlogik mit der Resync-Dreifallunterscheidung bei `cnt == 0`, die Unleasheds eigener
+      Standard-Branch inzwischen durch eine schlankere Fassung (reiner Clamp, keine
+      Dreifallunterscheidung mehr) ersetzt hat — ein blinder Dateiersatz hätte diese eigene,
+      unveränderte Logik ersatzlos gelöscht. Den weit überwiegenden Teil des 1133-Zeilen-
+      Gesamtdiffs macht eine komplett eigenständige, bei mir gar nicht vorhandene Zusatzfunktion
+      aus: ein "86-Bit (Keypad)"-Nachrichtenformat für Tastenfeld-Fernbedienungen mit eigenem
+      PIN-Code — ein eigenständiges Protokollmerkmal für eine andere Geräteklasse, kein
+      Override-Bezug, bewusst nicht Teil dieser Portierung (dieselbe Begründung wie bei
+      Unleasheds separatem `common.c`-Umbau in allen bisherigen Phasen).
+- [x] Additiv, zwei Anschlussstellen in meiner eigenen `secplus_v2.c`: ein
+      `subghz_block_generic_global_button_override_get()`-Aufruf in
+      `subghz_protocol_secplus_v2_encode()` direkt nach der bestehenden, Custom-Button-
+      abhängigen `instance->generic.btn`-Zuweisung und vor dem bestehenden Aufbau von
+      `fixed_1[1]`; ein vorangestellter `subghz_block_generic_global_counter_override_get()`-
+      Zweig vor der bestehenden, durch `furi_hal_subghz_get_rolling_counter_mult() !=
+      -0x7FFFFFFF`-gegateten Standard-/OFEX-Kette. Wie bei KeeLoq (Phase 2) und Secplus v1
+      (Phase 4) kein `bypass`-Mechanismus nötig (kein eigenständiges Mehrfach-Zählermodus-
+      Feature wie bei CAME Atomo/Alutech AT-4N/Nice FloR-S). `get_string()`-Push-Block:
+      `cnt_length_bit` 28 (realer, aus der 18-Trit-Basis-3-Kodierung zurückgerechneter
+      Zählerbereich), `btn_length_bit` 8 — erst das zweite der zehn bisher angeschlossenen
+      Protokolle mit einer anderen Breite als 16 Bit (nach FAAC SLHs 20-Bit-Zähler, Phase 11)
+      und das erste mit voller Byte-Breite statt Nibble für die Taste.
+- [x] Patch `connective-patches/secplus_v2_c.patch` (18 Zeilen Hinzufügung, 1 Löschung) per
+      `git apply --check`/real sowie `patch -p1 --dry-run`/real gegen zwei unabhängige, frische
+      Zweitkopien von `G4MEOVER18/G4MEOVER-FW` (`main`, Commit
+      `b359f6fc32f282ce7217dd2d48a4e3478771852e`) angewendet — beide Ergebnisse per `md5sum`
+      byte-identisch zueinander und zur mitgelieferten Zieldatei bestätigt
+      (`8e0446f3e898371df92980cc0fcaa27b`).
+- [x] Host-Repro (`firmware-mining/repro-subghz-block-generic-global-override-port-phase12/`):
+      gegen die tatsächliche, unveränderte Phase-1-`generic.c` gebaut, neue Anschlussstelle per
+      `sed`-Zeilenbereich byte-identisch aus der gepatchten Zieldatei extrahiert. 27 Prüfungen
+      (Tasten-Override, Regression ohne Tasten-Override, Zähler-Override im Standard-Modus,
+      Zähler-Override bei aktivem OFEX-Sentinel, Regression aller realen `multicntr`-Unterfälle
+      inkl. der drei `cnt==0`-Resync-Teilfälle, beide Overrides gleichzeitig, `get_string()`-
+      Push-Block für zwei Wertepaare, Reihenfolge-Abhängigkeit `cnt_length_bit`/`btn_length_bit`
+      vor dem ersten `_override_get()`-Aufruf) unter `gcc -std=c17 -Wall -Wextra -O0`/`-O1
+      -fsanitize=address,undefined -fno-sanitize-recover=undefined` bestanden, identischer
+      Output beider Optimierungsstufen, keine Compiler-Warnungen, keine Sanitizer-Befunde,
+      `g_unexpected_stub_calls` bleibt bei 0.
+- [x] Dokumentiert in `firmware-mining/subghz-block-generic-global-override-port.md`
+      ("Update (Phase 12)", "Phase 12: Security+ 2.0", "Verifikation Phase 12", Risiko-Punkt
+      "Secplus v2 (Phase 12)"). Von den ursprünglich gezählten ~15 Rolling-Code-Protokollen
+      bleibt nach dem jetzt angeschlossenen Secplus v2 noch 1 echter Kandidat offen: Nice
+      FloR-S (als Phase 13 angeschlossen).
+- [ ] Risiko (unverändert aus dem bestehenden Dokumentationsabschnitt): die mitportierte
+      `multicntr`-Logik ist bewusst die ältere, bei Unleashed selbst inzwischen abgelöste
+      Fassung — kein durch diesen Port eingeführtes Verhalten, sondern dieselbe Alt-Logik, die
+      auch ohne Override bereits läuft; der Override ersetzt sie für einen Durchlauf vollständig
+      und ist davon nicht betroffen. Das "86-Bit (Keypad)"-Nachrichtenformat bleibt bei mir
+      vollständig fehlend.
+- [ ] Lokal zu tun: `connective-patches/secplus_v2_c.patch` gegen die eigene
+      `lib/subghz/protocols/secplus_v2.c` anwenden, `ufbt`/`fbt firmware_all` bauen. Mit einem
+      echten Security+-2.0-Signal zunächst ohne Override senden (unverändertes Verhalten),
+      danach über das Signal-Settings-Menü Taste und/oder Zähler überschreiben und erneut
+      senden — der überschriebene Wert muss im gesendeten Rahmen ankommen.
+
 ## App-Verbesserung: g4meover-companion / flipperbridge — `storage_send()` meldet jede leere Datei fälschlich als Fehler
 
 - [x] `ProtoPirate` (eigenes Repo, `main`, Commit `e3d9da5`) für diese Sitzung zunächst
@@ -12066,3 +12139,743 @@ Stand: initial. Wird laufend abgehakt und ergänzt; lokal wird gemerged/gebaut/g
       Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
       nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
       ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Ideen-Recherche: ProtoView — Basis-Schrader-TPMS-Dekoder, Längen-Vorab-Check fehlt der Faktor 2 vollständig und wird am falschen Zeitpunkt ausgewertet
+
+- [x] Letzte noch nicht logikgeprüfte Datei im TPMS-Cluster genommen:
+      `protocols/tpms/schrader.c` (75 Zeilen, Basisvariante, nicht zu verwechseln mit der
+      bereits behobenen `schrader_eg53ma4.c`). `antirez/protoview` (Commit `fd2f6ed`, zugleich
+      aktueller `HEAD` des Repositorys) frisch in drei unabhängige Zweitkopien geklont, Datei
+      zeilenweise eigenständig geprüft.
+- [x] Fund: `if (numbits < 64) return false;` hat dieselben zwei Mängel wie Citroen/Ford/
+      Renault/Schrader-EG53MA4/Toyota (Faktor 2 für Manchester-Kodierung fehlt, Check läuft vor
+      `bitmap_seek_bits()`) — **plus einen dritten, eigenständigen Mangel, der in keiner der
+      fünf bereits behobenen Dateien so vorhanden ist**: der Check subtrahiert nichts für die
+      18-Bit-`sync_pattern`-Länge, selbst im günstigsten Fall (Offset 0) wäre der tatsächliche
+      Mindestbedarf `10+8*8*2`=138 Rohbits statt der verlangten 64 — eine Lücke von 74 Bits.
+      Unabhängige Zweitbestätigung in derselben Datei: `info->pulses_count = (off+8*8*2) -
+      info->start_off;` verwendet bereits korrekt den Faktor `8*8*2`.
+- [x] Minimal-invasiver Patch
+      (`ideas/protoview-schrader-tpms-decoder-length-check-fix/schrader_c.patch`): neue Prüfung
+      `if (off + 8*8*2 > numbits) return false;` nach dem Sync-Skip eingefügt (ausgewertet an
+      der echten Trefferposition plus Skip, mit korrekter Konstante). Gegen drei frische,
+      unabhängige Zweitkopien von `antirez/protoview`
+      (`fd2f6edd43cb813c37a7d912c7dd88f9732d298f`) per `git apply --check`/`git apply` UND per
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in allen drei
+      Kopien und beiden Prüfmethoden byte-identisch.
+- [x] Host-Repro (`ideas/repro-protoview-schrader-tpms-decoder-length-check-fix/repro.c`): alle
+      Bitmap-Primitiven, `convert_from_line_code()` und `crc8()` wörtlich aus `signal.c`/`crc.c`
+      übernommen, `decode()` in drei Varianten (ALT/MID/NEU). Fünf Szenarien: Sync-Treffer bei
+      Offset 0 mit 5-von-8-Bytes-Abbruch (ALT meldet fälschlich Erfolg mit `0xDE`/`0xAD`-Marker
+      in Pressure/Temperature, Tire-ID bleibt echt; MID und NEU lehnen hier beide korrekt ab);
+      isolierter dritter Mangel bei identischem Offset 0 mit `numbits` exakt auf MID's bloßer
+      Schwelle (MID akzeptiert fälschlich, da der Sync-Längen-Abzug komplett fehlt; nur NEU
+      lehnt korrekt ab); identischer Bytes-Schnitt bei Sync-Treffer Offset 250 (ALT **und MID**
+      melden beide fälschlich Erfolg); vollständige echte Aufnahme (alle drei dekodieren
+      identisch und korrekt, Regressionsprobe); grob zu kurze Aufnahme (alle drei lehnen ab).
+      Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `23/23 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine Compiler-Warnungen,
+      keine Sanitizer-Befunde.
+- [x] `ideas/protoview-schrader-tpms-decoder-length-check-fix.md` angelegt (Was/Nutzen/
+      Betroffene Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      `ideas/protoview-digital-signal-tool-app-status.md` (Abschnitt "Fortsetzung")
+      aktualisiert: TPMS-Vorab-Check-Cluster (Citroen/Ford/Renault/Schrader-EG53MA4/Toyota/
+      Schrader-Basis) jetzt vollständig abgearbeitet.
+- [ ] Lokal zu tun: Patch gegen die eigene `antirez/protoview`-Kopie anwenden (zusätzlich zu den
+      bereits dokumentierten `furi_hal_subghz_load_preset()`-, B4B1-, KeeLoq-, Citroen-, Ford-,
+      Renault-, Schrader-EG53MA4- und Toyota-Fixes), `./fbt launch_app APPSRC=protoview` bauen.
+      Funktionstest mit einem eigenen Basis-Schrader-TPMS-Reifendrucksensor (443,92 MHz OOK,
+      120µs Pulslänge): "Tire ID"/"Pressure kpa"/"Temperature C" müssen über mehrere Empfänge
+      desselben Sensors hinweg konstant und plausibel bleiben; ein vollständig empfangenes
+      Signal muss identisch zum Stand vor dem Fix dekodiert werden (Regressionsprobe).
+- [ ] Weiterhin offen: die Bit-Edit-/Keyboard-Ansicht von ProtoView selbst (anderer Teil der
+      App, nicht Teil des TPMS-/Protokoll-Decoder-Vorab-Check-Musters). Unverändert aus
+      vorherigen Sitzungen: `texkom` Phase 5 lokaler Build-/Funktionstest,
+      NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465, LFRFID-Hitag-S-Dispatch-Integration
+      (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration (blockiert an fehlender
+      Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Ideen-Recherche: ProtoView — Fields-Modul, Hex-Feld-Anzeigebreite falsch berechnet
+
+- [x] Letzten offenen Rückstellpunkt aus `ideas/protoview-digital-signal-tool-app-status.md`
+      aufgegriffen: nach dem vollständig abgearbeiteten TPMS-/KeeLoq-/B4B1-/Oregon2-Vorab-Check-
+      Cluster blieb die Bit-Edit-/Keyboard-Ansicht von ProtoView selbst (`fields.c`,
+      `view_build.c`, "Signal creator"-Ansicht) als letzter unüberprüfter Teil der 16-Dateien-
+      Quelle offen. Beide Dateien zeilenweise eigenständig geprüft, inkl. Gegenprobe der
+      beiden Aufrufer (`view_info.c`, `view_build.c`).
+- [x] Fund in `fields.c::field_to_string()`, Fall `FieldTypeHex`: die Mindestbreite für die
+      Textdarstellung wird als `(f->len+7)/8` (Bytes) statt `(f->len+3)/4` (Hex-Ziffern)
+      berechnet — `f->len` ist laut `app.h`-Struct-Kommentar die Bit-Breite des Feldes, eine
+      Hex-Ziffer deckt 4 statt 8 Bit ab. Dieselbe Faktor-/Einheiten-Fehlerklasse wie im
+      gesamten TPMS-Cluster, hier als Anzeige- statt als Dekodier-Fehler. Betrifft beide
+      aktuell genutzten Hex-Felder (`protocols/tpms/renault.c` "Flags", 6 Bit;
+      `protocols/tpms/ford.c` "Flags", 7 Bit) über beide Aufrufer (`view_info.c` Zeile 36,
+      `view_build.c` Zeile 87). Gegenprobe im selben `switch`: der direkt darüberstehende
+      `FieldTypeBinary`-Fall verwendet `f->len` korrekt ohne Division.
+- [x] Minimal-invasiver Patch (`ideas/protoview-fields-hex-display-width-fix/fields_c.patch`):
+      eine Zeile, `(f->len+7)/8` → `(f->len+3)/4`. Gegen vier frische, unabhängige Zweitkopien
+      von `antirez/protoview` (`fd2f6edd43cb813c37a7d912c7dd88f9732d298f`) per
+      `git apply --check`/`git apply` (drei Kopien) UND per `patch -p1 --dry-run`/`patch -p1`
+      (vierte Kopie) verifiziert, Ergebnis laut `md5sum` in allen vier Kopien und beiden
+      Prüfmethoden byte-identisch.
+- [x] Host-Repro (`ideas/repro-protoview-fields-hex-display-width-fix/repro.c`): `ProtoViewField`
+      wörtlich aus `app.h`, `field_to_string()` zweimal extrahiert (ALT unverändert, NEU mit
+      Fix), nur der relevante `FieldTypeHex`-Fall (plus `FieldTypeBinary` als Kontext). Fünf
+      Szenarien: Renault-Fall (6 Bit, Wert `0x05` — ALT "5", NEU " 5"); Ford-Fall (7 Bit, Wert
+      `0x0A` — ALT "A", NEU " A"); voller Wertebereich eines 6-Bit-Feldes (`0x00`..`0x3F`,
+      Ziffern bei ALT/NEU für jeden Wert identisch — kein Datenverlust, reine Anzeigebreite);
+      formelbasierter Sweep über alle Bit-Breiten 1..64 (ALT durchgehend `ceil(len/8)`, NEU
+      durchgehend `ceil(len/4)`, 60 von 64 Breiten weichen ab); Regressions-Hinweis auf
+      `field_set_from_string()`/`field_incr_value()` (von diesem Fix unberührt). Unter
+      `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined`
+      bei `-O0`/`-O1`: `262/262 Prüfungen bestanden`, `ALL CHECKS PASSED`, identischer Output
+      beider Optimierungsstufen, keine Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `ideas/protoview-fields-hex-display-width-fix.md` angelegt (Was/Nutzen/Betroffene
+      Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      `ideas/protoview-digital-signal-tool-app-status.md` (Abschnitt "Fortsetzung")
+      aktualisiert: die gesamte ProtoView-Quelle (API-87-Kompatibilität, alle vier nativen
+      Protokoll-Decoder, Feld-Editor/Tastatur-Teil) ist damit einmal vollständig durchgesehen.
+- [ ] Lokal zu tun: Patch gegen die eigene `antirez/protoview`-Kopie anwenden (zusätzlich zu den
+      bereits dokumentierten Fixes), `./fbt launch_app APPSRC=protoview` bauen. Sichtprüfung:
+      in der "Signal creator"-Ansicht den Renault-Decoder wählen, zum "Flags"-Feld navigieren,
+      Wert per `<`-Taste auf einen Wert < `0x10` dekrementieren — vor dem Fix ohne, nach dem
+      Fix mit führendem Leerzeichen zwischen den Anführungszeichen. Regressionsprobe: bereits
+      dokumentierte TPMS-Funktionstests unverändert durchführbar, da dieser Fix ausschließlich
+      die Textdarstellung betrifft.
+- [ ] Rein additiv, keine Sicherheitsrelevanz (kein `0`-Flag im Format, Mindestbreite füllt
+      ohnehin nur mit Leerzeichen statt führenden Nullen auf; ändert nie die dargestellten
+      Ziffern des Wertes selbst). Mit diesem Fund ist die gesamte ProtoView-Quelle einmal
+      durchgesehen; kein weiterer eigenständiger Rückstellpunkt innerhalb dieser App offen.
+      Unverändert aus vorherigen Sitzungen: `texkom` Phase 5 lokaler Build-/Funktionstest,
+      NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465, LFRFID-Hitag-S-Dispatch-Integration
+      (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration (blockiert an fehlender
+      Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Firmware-Feature-Mining: CAN Tools — sanitize_filename() Zeichenbereichs-Nebenfund abgeschlossen
+
+- [x] `reports/` durchgesehen: letzte Sitzung (2026-12-02 07:28 UTC) hat die gesamte
+      ProtoView-Quelle (16 Dateien) einmal vollständig durchgesehen und als letzten Fund die
+      Hex-Feld-Anzeigebreite im Fields-Modul behoben; kein weiterer Rückstellpunkt innerhalb
+      dieser App offen. Aus der Liste der seit längerem zurückgestellten Punkte den
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund (ursprünglich aus der CAN-Tools-Sitzung,
+      „Ideen-Recherche (Fortsetzung 16)") aufgegriffen — kleinster, klar abgeschlossener,
+      bereits lokalisierter Punkt aus dieser Liste.
+- [x] Fund gegen eine frische, unabhängige Zweitkopie von `MatthewKuKanich/FlipperCANTools`
+      eigenständig nachvollzogen: `sanitize_filename()` (`cantools_app.c`) filtert mit
+      `(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'z') || (c >= '0' && c <= '9') || (c == '_')`
+      statt des beabsichtigten `(c >= 'A' && c <= 'Z')` im zweiten Vergleich. Der Bereich
+      `'A'..'z'` (0x41–0x7A) deckt neben A–Z und a–z zusätzlich fünf ASCII-Zeichen ab
+      (`[` `\` `]` `^` `` ` ``), die dadurch unersetzt (statt durch `_` ersetzt) durch den
+      Dateinamen-Filter laufen — betrifft beide Aufrufer (`dbc_build_file_path()`,
+      `dbc_sanitize_file_name()`). Keine erkennbare Sicherheitswirkung: `.` ist bereits nicht
+      im erlaubten Zeichensatz enthalten (kein `..`-Traversal), Flipper-Pfade verwenden `/`
+      statt `\` als Trenner.
+- [x] Minimal-invasiver Patch
+      (`firmware-mining/can-tools-sanitize-filename-char-range-fix/cantools_app_c.patch`): eine
+      Zeile, `c <= 'z'` → `c <= 'Z'`. Gegen zwei frische, unabhängige Zweitkopien von
+      `MatthewKuKanich/FlipperCANTools` per `git apply --check`/`git apply` UND per
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in beiden Kopien
+      und beiden Prüfmethoden byte-identisch.
+- [x] Host-Repro
+      (`firmware-mining/repro-can-tools-sanitize-filename-char-range-fix/repro.c`): Filterlogik
+      wortgleich zweimal extrahiert (ALT/NEU). Vier Szenarien: vollständiger
+      Zeichenbereich-Sweep (Byte 1–255 — bestätigt genau fünf abweichende Zeichen, alle
+      übrigen 250 identisch); Regressionsfall (alle erlaubten Zeichen A–Z/a–z/0–9/`_`
+      unverändert identisch); die fünf betroffenen Zeichen einzeln; realistischer Dateiname mit
+      allen fünf Zeichen (ALT unverändert durchgelassen, NEU 1:1 durch `_` ersetzt, Länge
+      bleibt gleich). Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `31/31 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `firmware-mining/can-tools-sanitize-filename-char-range-fix.md` angelegt (Was/Fund im
+      Detail/Betroffene Dateien/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle). Damit ist der
+      zuletzt offene Rückstellpunkt aus der ursprünglichen CAN-Tools-Sitzung
+      (`firmware-mining/can-tools-app-port.md`) abgeschlossen.
+- [ ] Lokal zu tun: Patch gegen die eigene `can_tools`-App-Kopie anwenden, mit `ufbt`/`fbt
+      launch_app APPSRC=can_tools` bauen. Sichtprüfung: in "DBC Maker" einen Dateinamen mit
+      einem der fünf Zeichen eingeben (z. B. `test[1]`) — vor dem Fix landet die Datei als
+      `test[1].dbc`, nach dem Fix als `test_1_.dbc`. Regressionsprobe: ein Dateiname aus nur
+      A–Z/a–z/0–9/`_` muss unverändert funktionieren.
+- [ ] Aus demselben CAN-Bus-Cluster bleiben weiterhin die vier hardwareabhängigen Apps
+      (`can_bus_attack`, `can_commander`, `can_transceiver`, `canbus`) offen (externes
+      MCP2515-Transceiver-Modul nötig) — unverändert aus vorherigen Sitzungen. Weiterhin
+      unverändert offen: `texkom` Phase 5 lokaler Build-/Funktionstest, NFC/RFID-Parser-
+      Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest, neun verbleibende
+      FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), GlitchTrigger-Sweep-UI-Auto-Hit-Status,
+      PromptZero-Installationsskript-Sichtprüfung vor lokalem Einsatz,
+      PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst zurückgestellt),
+      SignalSweep-Firmware-Quelltextsichtung für eine mögliche Flipper-UART-Anbindung, veraltete
+      `README.md`, AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-Kryptoverifikation in
+      ProtoPirate (fehlender externer Referenz-Testvektor), die in `BACKLOG.md` fehlende
+      Phase-12-Eintragung (Security+ 2.0), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## Firmware-Feature-Mining: Glitch Trigger — Sweep-UI unterscheidet jetzt "Auto-Hit angefordert" von "Auto-Hit tatsächlich verbunden"
+
+- [x] `reports/` durchgesehen: letzte Sitzung (2026-12-02 15:24 UTC) hat den
+      `sanitize_filename()`-Zeichenbereichs-Nebenfund in CAN Tools abgeschlossen. Aus der
+      Liste der seit längerem zurückgestellten Punkte den bewusst zurückgestellten
+      GlitchTrigger-Sweep-UI-Auto-Hit-Status-Befund aufgegriffen (ursprünglich dokumentiert in
+      `ideas/glitchtrigger-fault-injection-app-status.md` Fund Punkt 2 und
+      `firmware-mining/glitchtrigger-expansion-conflict-fix.md` Abschnitt "Compoundierender
+      Befund") — bereits klar lokalisiert und seit zwei Sitzungen unverändert in der
+      Rückstellliste.
+- [x] `at0m-b0mb/GlitchTrigger-FlipperZero` frisch in drei unabhängige Zweitkopien geklont
+      (Tag `v1.3`, Commit `c40b64b`, identischer Stand wie beim bereits dokumentierten
+      Expansion-Conflict-Fix). Fund gegenbestätigt:
+      `scenes/glitch_scene_sweep.c::glitch_sweep_push()` übergab der Sweep-View bislang nur
+      die Nutzerabsicht (`s_auto` = `app->params.auto_hit`), nie den tatsächlichen
+      UART-Verbindungsstatus (`s_uart`) — das "A"-Abzeichen zeigte dadurch keinen
+      Unterschied zwischen einer funktionierenden und einer nie verbundenen
+      Auto-Hit-Feedback-Quelle.
+- [x] Additiver Fix: neues Modellfeld `auto_degraded` in `SweepModel`, neuer Setter
+      `sweep_view_set_auto_degraded()`, Sweep-Ansicht zeigt bei degradiertem Zustand `"A!"`
+      (gefüllt) statt `"A"` (Rahmen) — analog zum bereits etablierten "RUN"/"PAUSE"-Chip-Muster
+      derselben Datei. `glitch_sweep_push()` berechnet den Zustand aus bereits vorhandenem
+      Zustand: `s_auto && app->params.fb_source == GlitchFbUart && !s_uart`. Bei
+      GPIO-Feedback nie degradierbar (kein Verbindungskonzept).
+- [x] Patch
+      (`firmware-mining/glitchtrigger-sweep-auto-hit-status-fix/glitchtrigger_sweep_auto_status.patch`)
+      gegen zwei frische, unabhängige Zweitkopien per `git apply --check`/`git apply` UND
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, Ergebnis laut `md5sum` in allen drei
+      betroffenen Dateien beider Kopien und beider Prüfmethoden byte-identisch.
+- [x] Host-Repro
+      (`firmware-mining/repro-glitchtrigger-sweep-auto-hit-status-fix/repro.c`): die
+      Degraded-Entscheidungslogik wortgleich aus dem Patch übernommen (Canvas-Zeichnen selbst
+      nicht host-nachstellbar, aber die Boolean-/String-Entscheidung dahinter ist reine
+      Logik). Drei Szenarien: die ursprünglich dokumentierte Fehlersequenz (Auto an, UART,
+      Verbindung schlägt fehl → degradiert über mehrere Ticks → Restart mit Erfolg →
+      nicht mehr degradiert); vollständige Wahrheitstabelle über alle acht
+      `s_auto`/`fb_source`/`s_uart`-Kombinationen; ALT-vs-NEU-Abweichungszählung (sieben von
+      acht Zuständen identisch, genau ein Fehlerfall weicht ab — bestätigt rein additiven
+      Fix). Unter `gcc -std=c17 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: `31/31 Prüfungen bestanden`, `ALL
+      CHECKS PASSED`, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `firmware-mining/glitchtrigger-sweep-auto-hit-status-fix.md` angelegt (Was/Nutzen/
+      Betroffene Dateien/Fund im Detail/Fix/Host-Repro/Testhinweis/Risiko/Offen/Quelle). Damit
+      ist der zuletzt offene Rückstellpunkt aus der Glitch-Trigger-Kategorie
+      ("Fault Injection / Glitching") abgeschlossen.
+- [ ] Lokal zu tun: Patch (zusätzlich zum bereits vorhandenen Expansion-Conflict-Fix) gegen die
+      eigene `glitch_trigger`-App-Kopie anwenden, mit `ufbt`/`fbt launch_app
+      APPSRC=glitch_trigger` bauen. Sichtprüfung: Auto-Hit aktivieren, Feedback-Quelle "UART"
+      ohne angeschlossenes Zielboard — Abzeichen muss `"A!"` (gefüllt) zeigen statt `"A"`
+      (Rahmen). Regressionsproben: Feedback-Quelle "Pin" zeigt durchgehend `"A"`; erfolgreich
+      verbundenes UART-Zielboard zeigt `"A"`; Restart mit nachträglich verbundenem Zielboard
+      wechselt auf `"A"`.
+- [ ] Lokale Bauprobe sowie Beschaffung/Aufbau der MOSFET-/Gate-Driver-Crowbar-Stufe für den
+      eigentlichen Glitch-Trigger-Hardware-Test weiterhin offen — unverändert aus den
+      vorherigen Sitzungen. Weiterhin unverändert offen: `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md`, AUT64-Rundenschlüssel- und
+      VAG-Dispatch-Typ-1-4-Kryptoverifikation in ProtoPirate (fehlender externer
+      Referenz-Testvektor), die in `BACKLOG.md` fehlende Phase-12-Eintragung (Security+ 2.0),
+      die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/
+      Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung,
+      lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 (siehe
+      `PROGRAMM-PLAN-2026-11-18.md`) sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev (siehe
+      `firmware-mining/app-matrix-REPORT.md`).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — UkfeRfRespAck-Ergebnis wird geloggt, aber nie fuer das visuelle Feedback ausgewertet
+
+- [x] `reports/` durchgesehen: letzte Sitzung (2026-12-02 23:22 UTC) hat die fehlende
+      Phase-12-Eintragung (Security+ 2.0) in `BACKLOG.md` rekonstruiert. Aus der seit
+      `json-parse-dead-code-removal.md` zurückgestellten Nebenfund-Liste den Punkt zu
+      `UkfeRfRespAck` aufgegriffen: dort stand, `handle_rf_response()` lese `args[0]` als
+      `res` und logge kein `orig_cmd` — beim Gegenlesen direkt im aktuellen `uart_comm.c`
+      zeigt sich, dass die Feldreihenfolge selbst bereits korrekt ist (`args[0]` =
+      `orig_cmd`, `args[1]` = `res`, deckungsgleich mit dem Enum-Kommentar in
+      `rf/ukfe_rf.h:77`), der eigentliche Fund aber eine Zeile weiter liegt.
+- [x] `G4MEOVER18/lora-ukfe` (main, `7a03e343`) frisch geklont und `handle_rf_response()`
+      im Fall `UkfeRfRespAck` geprüft: `result` wird korrekt in `res` extrahiert und in die
+      Logzeile (`"[ACK] cmd=.. res=.."`) geschrieben, aber nie ausgewertet —
+      `notification_message()` löst unconditional `sequence_blink_green_100` aus,
+      unabhängig davon, ob `result == 0` oder `result != 0` (Befehl auf Hub/Satellit
+      fehlgeschlagen). Jede Ack-Antwort blinkt grün, selbst wenn im selben Log `res=1`
+      (oder ein anderer Fehlercode) steht. Gegenprobe gegen das Vorbild aus der seit der
+      Binär-RX-Migration toten JSON-Ära: `handle_trigger_ack()` in `json_parse.c` hatte für
+      das äquivalente `trigger_ack`-Event bereits die korrekte Grün-/Rot-Fallunterscheidung
+      — bei der Migration auf das Binärprotokoll ist sie für `UkfeRfRespAck` nicht
+      mitgewandert. Per `grep -rn "RespAck"` über den gesamten Baum bestätigt:
+      `handle_rf_response()` ist die einzige Stelle, die das Event verarbeitet, kein
+      weiterer Zustand hängt davon ab.
+- [x] Fix: `res` wird vor dem `snprintf()` in eine lokale Variable extrahiert und
+      anschließend für die Wahl der Notification-Sequenz ausgewertet
+      (`res == 0 ? sequence_blink_green_100 : sequence_blink_red_100`) — kein neuer
+      Include nötig, `sequence_blink_red_100` ist über `notification/notification_messages.h`
+      (bereits via `lora_ukfe.h` eingebunden) verfügbar. Logzeilenformat unverändert,
+      Erfolgsfall (`res == 0`) verhält sich exakt wie vorher.
+- [x] Patch (`app-improvements/lora-ukfe/rf-response-ack-result-ignored-feedback-fix/uart_comm.patch`)
+      gegen zwei frische, unabhängige Zweitkopien per `git apply --check`/`git apply` UND
+      `patch -p1 --dry-run`/`patch -p1` verifiziert, `md5sum` der gepatchten `uart_comm.c`
+      in beiden Kopien und der hier geprüften Arbeitskopie identisch.
+- [x] Host-Repro (`app-improvements/lora-ukfe/repro-rf-response-ack-result-ignored-feedback/repro.c`):
+      Ack-Zweig 1:1 mit den realen `UkfeRfMessage`/`UkfeRfResp`-Definitionen nachgebaut,
+      `notification_message()` durch Festhalten der gewählten Sequenz (NONE/GREEN/RED)
+      ersetzt. Fünf Szenarien (Erfolg; Fehlschlag `res=1` — ALT fälschlich grün, NEU korrekt
+      rot; beliebiger anderer Fehlercode `res=255`; truncated Frame ohne Result-Byte fällt
+      bewusst auf `res=0` zurück statt vorbelegte `args[1]`-Bytes zu lesen; komplett leerer
+      Frame). Unter `gcc -std=c11 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: alle fünf Szenarien bestanden,
+      identischer Output beider Optimierungsstufen, keine Compiler-Warnungen, keine
+      Sanitizer-Befunde.
+- [x] `app-improvements/lora-ukfe/rf-response-ack-result-ignored-feedback-fix.md` angelegt
+      (Was/Nutzen/Betroffene Dateien/Patch/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      Neuer Nebenfund dabei vermerkt (siehe "Offen"): `UkfeRfRespRelayed` löst für
+      `relay_ok` überhaupt kein Notification-Feedback aus, weder grün noch rot — anders
+      gelagert (kein Widerspruch zum Log, da schlicht keines existiert), aber dieselbe
+      Lückenfamilie; bewusst zurückgestellt, da zuerst zu klären ist, ob Relay-Quittungen
+      überhaupt ein eigenes LED-Signal bekommen sollen.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-App-Kopie anwenden, mit `ufbt`/`fbt
+      launch_app APPSRC=lora_ukfe` bauen. Funktionaler Test: Hub/Satelliten-Firmware (oder
+      ein Testskript) einmal `UkfeRfRespAck` mit `result=0` und einmal mit `result!=0`
+      senden lassen — vor dem Patch blinkt die LED in beiden Fällen grün, nach dem Patch
+      nur im Erfolgsfall grün und im Fehlerfall rot, bei unverändertem Logtext.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md`, AUT64-Rundenschlüssel- und
+      VAG-Dispatch-Typ-1-4-Kryptoverifikation in ProtoPirate (fehlender externer
+      Referenz-Testvektor), die noch nicht übernommenen `RollJam`-Patches
+      `abort-right-key-quits-app-fix`/`exit-button-left-key-unhandled-fix`, die noch nicht
+      übernommene RollLab-`capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für
+      Implantat-Chips mit Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung
+      (`lora_rx`/`wifi_ap`/`error`, weiterhin repo-übergreifend blockiert), Baudraten-Wechsel
+      am GPS-Modul selbst (`nearby_files`, `$PMTK251`), lokaler Test aller bisher nicht
+      lokal gegengeprüften Override-Anschlüsse/Fixe (siehe vorherige Reports),
+      Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale Umsetzung, lora-ukfe-Settings-Scene-
+      Menüeintrag lokale Umsetzung, Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch
+      lokale Umsetzung, App-Matrix-Submodul-Bump auf Momentum-Apps-dev, neu aus diesem Fund:
+      `UkfeRfRespRelayed` ohne jedes Notification-Feedback (grün oder rot).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — UkfeRfRespRelayed löst überhaupt kein Notification-Feedback aus
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 03:21 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst (identisch mit `origin/main`) vorgefunden — auf
+      `main` gewechselt und per Fast-Forward synchronisiert.
+- [x] Den in `rf-response-ack-result-ignored-feedback-fix.md` unter "Offen"
+      zurückgestellten Nebenfund aufgegriffen: `UkfeRfRespRelayed` (`rf/ukfe_rf.h:79`,
+      "args: uint8 orig_cmd, uint8 relay_ok") loggt `relay_ok` korrekt in die
+      `[RELAY]`-Zeile, löst in `uart_comm.c:40-43` aber überhaupt kein
+      `notification_message()` aus — weder grün noch rot, unabhängig vom Wert.
+- [x] Zurückgestelltes Entscheidungskriterium aufgelöst (ob Relay-Quittungen
+      überhaupt ein eigenes LED-Signal bekommen sollen): Payload-Form von
+      `UkfeRfRespRelayed` (`orig_cmd`, `relay_ok`) ist identisch zu der von
+      `UkfeRfRespAck` (`orig_cmd`, `result`) — beide fallen pro ausgelöstem Befehl
+      genau einmal an, keine periodische Telemetrie wie `UkfeRfRespStatus`. Ohne
+      Hub-/Satelliten-Firmware-Quelltext in diesem Ökosystem nicht weiter belegbar,
+      ob Relay-Quittungen in der Praxis häufiger auftreten — Entscheidung daher nach
+      demselben, bereits etablierten Muster wie bei `UkfeRfRespAck` getroffen
+      (grün/rot), mit einer möglichen künftigen Verfeinerung (eigene Sequenz) als
+      offenem, rein additivem Folgeschritt vermerkt.
+- [x] Fix: `orig_cmd` und `relay_ok` werden vor dem `snprintf()` in lokale Variablen
+      extrahiert und `relay_ok` zusätzlich für die Wahl der Notification-Sequenz
+      ausgewertet (`relay_ok ? sequence_blink_green_100 : sequence_blink_red_100`) —
+      kein neuer Include nötig, beide Sequenzen bereits über
+      `notification/notification_messages.h` (via `lora_ukfe.h`) verfügbar.
+      Logzeilenformat unverändert. Bewusst jeder von Null verschiedene Wert als
+      Erfolg gewertet (boolesche "_ok"-Konvention), nicht nur exakt `1`.
+- [x] Patch (`app-improvements/lora-ukfe/rf-response-relayed-no-feedback-fix/uart_comm.patch`)
+      gegen zwei frische, unabhängige Zweitkopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `uart_comm.c` in beiden Kopien
+      identisch (`991d0b3b438e2840ddcb9d204fd714b9`). Überschneidet sich nicht mit dem
+      Hunk des noch nicht übernommenen `UkfeRfRespAck`-Fixes (andere `case`-
+      Verzweigung) — beide Patches unabhängig voneinander anwendbar.
+- [x] Host-Repro (`app-improvements/lora-ukfe/repro-rf-response-relayed-no-feedback/repro.c`):
+      Relayed-Zweig 1:1 mit den realen `UkfeRfMessage`/`UkfeRfResp`-Definitionen
+      nachgebaut, `notification_message()` durch Festhalten der gewählten Sequenz
+      (NONE/GREEN/RED) ersetzt. Fünf Szenarien (erfolgreiche Weiterleitung `ok=1` —
+      ALT bleibt stumm, NEU grün; fehlgeschlagene Weiterleitung `ok=0` — ALT bleibt
+      stumm, NEU rot; beliebiger anderer truthy Wert `ok=255`; truncated Frame ohne
+      `relay_ok`-Byte fällt bewusst auf `relay_ok=0` zurück und damit auf ROT, nicht
+      GRÜN — umgekehrter Default verglichen mit dem `UkfeRfRespAck`-Fix, aber
+      konsistent mit der eigenen 0-Bedeutung des Feldes; komplett leerer Frame).
+      Unter `gcc -std=c11 -Wall -Wextra -fsanitize=address,undefined
+      -fno-sanitize-recover=undefined` bei `-O0`/`-O1`: alle fünf Szenarien
+      bestanden, identischer Output beider Optimierungsstufen, keine
+      Compiler-Warnungen, keine Sanitizer-Befunde.
+- [x] `app-improvements/lora-ukfe/rf-response-relayed-no-feedback-fix.md` angelegt
+      (Was/Nutzen/Betroffene Dateien/Patch/Host-Repro/Testhinweis/Risiko/Offen/Quelle).
+      Neuer Nebenfund dabei vermerkt (siehe "Offen"): `rf/RF_PROTOCOL.md` §4
+      (Antworttabelle) listet `UkfeRfRespRelayed` (0x82) gar nicht auf, obwohl der
+      Header es seit Einführung des Binärprotokolls kennt — reine Dokumentationslücke,
+      kein Code-Fund.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-App-Kopie anwenden (unabhängig
+      vom noch nicht übernommenen `UkfeRfRespAck`-Patch), mit `ufbt`/`fbt launch_app
+      APPSRC=lora_ukfe` bauen. Funktionaler Test: Hub/Satelliten-Firmware (oder ein
+      Testskript) einmal `UkfeRfRespRelayed` mit `relay_ok=1` und einmal mit
+      `relay_ok=0` senden lassen — vor dem Patch bleibt die LED in beiden Fällen
+      dunkel, nach dem Patch blinkt sie im Erfolgsfall grün und im Fehlerfall rot,
+      bei unverändertem Logtext.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §4 um
+      `UkfeRfRespRelayed` ergänzen, Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`,
+      `$PMTK251`), lokaler Test aller bisher nicht lokal gegengeprüften Override-
+      Anschlüsse/Fixe (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7
+      lokale Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (siehe oben, "Risiko" in der neuen
+      Fund-Datei).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — RF_PROTOCOL.md §4 listet UkfeRfRespRelayed (0x82) nicht auf
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 07:29 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden (identisch mit `origin/main`
+      nach `git fetch`, lokaler `main`-Zeiger lag 7 Commits zurück) — auf `main`
+      gewechselt und per Fast-Forward auf `origin/main` (`03e71e3`) synchronisiert.
+- [x] Den in `rf-response-relayed-no-feedback-fix.md` unter "Offen"
+      zurückgestellten Dokumentationsfund aufgegriffen: `rf/RF_PROTOCOL.md` §4
+      listet ACK (0x80), STATUS_RESP (0x81), PAYLOAD_ITEM (0x84), SCAN_HIT (0x90),
+      aber nicht RELAYED (0x82) — obwohl `rf/ukfe_rf.h` (`UkfeRfRespRelayed = 0x82`)
+      und `uart_comm.c` (`handle_rf_response()`, Fall `UkfeRfRespRelayed`) dieses
+      Antwort-Byte bereits seit Einführung des Binärprotokolls behandeln. Per
+      `grep -rn "0x82\|RespRelayed"` über den gesamten Baum bestätigt: der Header
+      ist die einzige vollständige Quelle, `RF_PROTOCOL.md` die einzige
+      Referenzdokumentation mit der Lücke.
+- [x] Fix: eine Tabellenzeile in §4 ergänzt, byte-sortiert zwischen STATUS_RESP
+      (0x81) und PAYLOAD_ITEM (0x84) eingefügt — Payload-Beschreibung
+      (`orig_cmd 1B, relay_ok 1B (0=nicht ok)`) wortgetreu aus dem bereits
+      vorhandenen Kommentar in `rf/ukfe_rf.h` übernommen, keine andere Zeile
+      verändert.
+- [x] Patch (`app-improvements/lora-ukfe/rf-protocol-doc-relayed-missing-fix/RF_PROTOCOL.patch`)
+      gegen zwei frische, unabhängige Kopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `rf/RF_PROTOCOL.md` in
+      beiden Kopien identisch (`2c25c3048fac39f39a84c13451e8829b`). Andere Datei
+      als die beiden noch nicht lokal übernommenen `uart_comm.c`-Patches
+      (`UkfeRfRespAck`/`UkfeRfRespRelayed`-Feedback-Fixes) — unabhängig
+      anwendbar.
+- [x] `app-improvements/lora-ukfe/rf-protocol-doc-relayed-missing-fix.md` angelegt
+      (Was/Nutzen/Betroffene Dateien/Patch/Risiko/Testhinweis/Quelle/Offen). Kein
+      Host-Repro nötig/erstellt — reine Markdown-Tabellenänderung ohne Code- oder
+      Protokollverhalten, vollständig durch Gegenlesen gegen `rf/ukfe_rf.h`
+      verifizierbar.
+- [x] Neuer, größerer Rückstellpunkt dabei vermerkt (siehe "Offen" in der neuen
+      Fund-Datei): `RF_PROTOCOL.md` §3 (Commands-Tabelle) listet nur 11 der
+      inzwischen ~38 in `rf/ukfe_rf.h` definierten `UkfeRfCmd`-Werte — ganze
+      Kategorien (BLE 0x3x, GPS 0x4x, USB/HID 0x5x, LoRaWAN 0x6x, Remote-ID 0x2B)
+      fehlen vollständig. Deutlich größere Nachzieh-Arbeit als die hier behobene
+      einzelne §4-Lücke — bewusst nicht mitbehoben, eigener Rückstellpunkt für
+      eine künftige Sitzung.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), `git diff`/Markdown-Vorschau gegenlesen,
+      committen. Kein Build/Flash nötig.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3
+      (Commands-Tabelle) um die fehlenden ~27 `UkfeRfCmd`-Werte ergänzen,
+      Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`), lokaler
+      Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus der Vorsitzung).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — RF_PROTOCOL.md §3 listet die komplette Bluetooth/BLE-Kategorie (0x3x) nicht auf
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 11:24 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden, dabei 8 lokale Commits
+      entdeckt, die nie auf `origin/main` gelandet waren (reiner
+      Fast-Forward-Nachstand ohne Divergenz) — Commits per Fast-Forward auf
+      `main` übernommen und nach `origin/main` gepusht, bevor neue Arbeit
+      begonnen wurde.
+- [x] Den mehrfach zurückgestellten größeren Rückstellpunkt
+      ("`RF_PROTOCOL.md` §3 deutlich unvollständiger als §4, Kategorie für
+      Kategorie abzuarbeiten") aufgegriffen und als ersten Teilschritt genau
+      eine Kategorie behoben: Bluetooth/BLE. §3 endet bei BEACON_SPAM (0x24) —
+      die vier BLE-Befehle aus `rf/ukfe_rf.h` (`UkfeRfCmdBleScan`/`BleSpam`/
+      `SourApple`/`BleSniff`, 0x30–0x33) fehlen vollständig, obwohl sie über
+      `command_catalog.h` (`FN_BLE[]`) und `scenes/scene_menu.c::send_fn()`
+      bereits produktiv im Menü erreichbar sind. Per
+      `grep -rn "0x30\|0x31\|0x32\|0x33\|UkfeRfCmdBle\|UkfeRfCmdSourApple"`
+      über den gesamten Baum bestätigt; `json_parse.c` kennt keinen der vier
+      Befehle (kein JSON-Vorbild, anders als bei `UkfeRfRespRelayed`).
+- [x] Fix: vier Tabellenzeilen in §3 ergänzt, byte-sortiert direkt nach
+      BEACON_SPAM (0x24) angehängt — Werte, Argumentbreite und die vier
+      `BLE_SPAM`-Modi (Apple/Android/Samsung/Windows) wortgetreu aus
+      `rf/ukfe_rf.h` und `command_catalog.h` übernommen, "entspricht altem
+      JSON" für alle vier Zeilen `–`, keine andere Zeile verändert.
+- [x] Patch (`app-improvements/lora-ukfe/rf-protocol-doc-commands-table-ble-missing-fix/RF_PROTOCOL.patch`)
+      gegen zwei frische, unabhängige Kopien von `G4MEOVER18/lora-ukfe` (`main`,
+      `7a03e343`) per `git apply --check`/`git apply` UND `patch -p1 --dry-run`/
+      `patch -p1` verifiziert, `md5sum` der gepatchten `rf/RF_PROTOCOL.md` in
+      beiden Kopien identisch (`16fb01285b4b6fd63ae8d4c2f9aef67c`). Andere
+      Tabellenzeilen als der bereits vorhandene
+      `rf-protocol-doc-relayed-missing-fix`-Patch (§4 statt §3) — kein
+      Überschneidungsrisiko mit den noch nicht lokal übernommenen Patches.
+- [x] `app-improvements/lora-ukfe/rf-protocol-doc-commands-table-ble-missing-fix.md`
+      angelegt (Was/Nutzen/Betroffene Dateien/Patch/Risiko/Testhinweis/
+      Quelle/Offen). Kein Host-Repro nötig/erstellt — reine
+      Markdown-Tabellenänderung ohne Code- oder Protokollverhalten,
+      vollständig durch Gegenlesen gegen `rf/ukfe_rf.h`/`command_catalog.h`
+      verifizierbar.
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), `git diff`/Markdown-Vorschau gegenlesen,
+      committen. Kein Build/Flash nötig.
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3 um die
+      verbleibenden Kategorien (GPS 0x4x, USB/HID 0x5x, LoRaWAN 0x60, Remote-ID 0x2B,
+      sowie Nachzügler 0x06/0x07/0x11/0x12–0x16/0x25–0x2A) ergänzen,
+      Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`), lokaler
+      Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus einer früheren Sitzung).
+- [ ] **Dringend, unverändert aus den letzten Sitzungen zu entscheiden:** zwei bereits auf
+      `origin/main` liegende Commits vom 18.11. (Programm-Plan + mfkey-Patch,
+      App-Matrix-Inventar) tragen eine fremde Autor-Identität (Name + private
+      E-Mail-Adresse, dazu eine Werkzeug-Versionszeile im Patch-Header) — das verstößt
+      gegen die eigene Vorgabe (nur `G4MEOVER18`/`g4me.over.18@gmail.com`, keine
+      Werkzeug-/Fremd-Meta-Angaben) und ist bereits öffentlich sichtbar. Eine Korrektur ist
+      nur per Force-Push (Umschreiben veröffentlichter Historie) möglich — bewusst nicht
+      ungefragt ausgeführt. Entscheidung weiterhin offen.
+
+## App-Verbesserung: lora-ukfe — GPS-Kategorie (0x4x) in command_catalog.h fehlt komplett, zwei Befehle permanent unerreichbar
+
+- [x] `WORKFLOW.md`/`CONSTRAINTS.md` gelesen, `reports/` durchgesehen (zuletzt
+      2026-12-03 15:26 UTC). Git-Identität auf `G4MEOVER18 <g4me.over.18@gmail.com>`
+      gesetzt; `HEAD` erneut losgelöst vorgefunden — Vergleich mit `origin/main`
+      nach `git fetch` ergab exakte Gleichheit (`ec6f769`), der Push der
+      Vorsitzung war also bereits angekommen, nur der lokale `main`-Zeiger war
+      veraltet. Per `git checkout main && git merge --ff-only origin/main`
+      synchronisiert, kein Fast-Forward/Push nötig.
+- [x] Den in der letzten Sitzung vermerkten nächsten Teilschritt der
+      `RF_PROTOCOL.md` §3 Kategorie-für-Kategorie-Serie aufgegriffen: GPS
+      (0x4x). `G4MEOVER18/lora-ukfe` (main, `7a03e343`, unverändert) frisch
+      geklont, `rf/ukfe_rf.h` zeigt zwei Befehle (`UkfeRfCmdGpsStatus` 0x40,
+      `UkfeRfCmdGpsWardrive` 0x41). Anders als bei BLE per
+      `grep -rn "GpsStatus\|GpsWardrive\|UkfeRfCmdGps"` über den gesamten Baum
+      bestätigt: **kein** Treffer außerhalb von `rf/ukfe_rf.h` — kein
+      `command_catalog.h`-Eintrag, keine Scene-/`uart_comm.c`-Referenz. Anders
+      als der BLE-Fund (dort nur Doku-Lücke, Befehle bereits im Menü
+      erreichbar) ist dies eine Code-Lücke: beide Befehle sind seit Einführung
+      toter Code, vom Flipper-Menü aus nicht ausführbar, da `scene_menu.c`
+      sein Menü ausschließlich generisch aus `CATALOG[]` aufbaut.
+- [x] Fix: `command_catalog.h` um `FN_GPS[]` (beide Befehle ohne Argument) und
+      eine `UKFE_CAT("GPS", FN_GPS)`-Zeile zwischen "Drohnen/RID" und
+      "LoRaWAN/TTN" ergänzt. Menü-Label `[Roadmap]` bewusst nach dem
+      bestehenden `FN_SUBGHZ[]`-Vorbild gewählt statt ein Geräte-Tag
+      (`[V4]`/`[V3]`/`[V4+V3]`) zu erraten — im gesamten Baum ist nirgends
+      festgelegt, welches Gerät die GPS-Hardware trägt.
+- [x] Patch (`app-improvements/lora-ukfe/command-catalog-gps-category-missing-fix/command_catalog.patch`)
+      gegen zwei frische, unabhängige Kopien per `git apply --check`/`git apply`
+      UND `patch -p1 --dry-run`/`patch -p1` verifiziert, `md5sum` der gepatchten
+      `command_catalog.h` in beiden Kopien identisch
+      (`ac1272ce785f6cdd6661a4cace8baa50`).
+- [x] Host-Repro (`app-improvements/lora-ukfe/repro-command-catalog-gps-category-missing-fix/repro.c`):
+      den generischen `CATALOG[]`-Durchlauf aus `scene_menu.c` nachgebaut,
+      zeigt beide Cmds im ALT-Katalog unauffindbar, im NEU-Katalog mit
+      korrektem `cmd`-Byte/`has_arg=false` auffindbar, plus
+      `memcmp()`-Regressionscheck, dass alle vier Bestands-Kategorien
+      byte-identisch bleiben. Bei `-O0` und `-O1` identischer Output, keine
+      Warnungen, keine Sanitizer-Befunde (`-fsanitize=address,undefined`).
+- [x] `app-improvements/lora-ukfe/command-catalog-gps-category-missing-fix.md`
+      angelegt (Was/Nutzen/Betroffene Dateien/Patch/Host-Repro/Risiko/
+      Testhinweis/Quelle/Offen).
+- [ ] Lokal zu tun: Patch gegen die eigene `lora-ukfe`-Repo-Kopie anwenden
+      (`git apply`/`patch -p1`), mit `ufbt`/`fbt` bauen, flashen, neue
+      "GPS"-Kategorie im Menü sehen, beide Einträge auslösen und per
+      UART-Sniff `cmd=0x40`/`0x41` ohne Argument-Bytes bestätigen.
+- [ ] Danach als eigener, nächster Teilschritt zurückgestellt: `RF_PROTOCOL.md`
+      §3 um die GPS-Zeile ergänzen (analog zum BLE-Nachzug) — bewusst erst
+      nach lokaler Übernahme dieses Patches, sonst wäre die Doku-Zeile vor der
+      Code-Änderung irreführend (Befehl noch nicht sendbar).
+- [ ] Unverändert offen (siehe vorherige Sitzungen): `texkom` Phase 5 lokaler Build-/
+      Funktionstest, NFC/RFID-Parser-Teilaspekt, MIFARE-Plus-/Ultralight-AES Phase 3 Rest,
+      neun verbleibende FeliCa-Multisystem-Teilfixe aus PR #4465 (blockiert an fehlender
+      Multisystem-Infrastruktur, eigener größerer Rückstellpunkt), LFRFID-Hitag-S-
+      Dispatch-Integration (Hardware-Test), `hitagmicro.c`/`.h`-Dispatch-Integration
+      (blockiert an fehlender Config-Bitwert-Quelle), PromptZero-Installationsskript-
+      Sichtprüfung vor lokalem Einsatz, PSA-Bruteforce-TEA-Schlüsselplan-Konstanten (bewusst
+      zurückgestellt), SignalSweep-Firmware-Quelltextsichtung für eine mögliche
+      Flipper-UART-Anbindung, veraltete `README.md` (sowohl bei `lora-ukfe` als auch die
+      hier zuvor vermerkte), AUT64-Rundenschlüssel- und VAG-Dispatch-Typ-1-4-
+      Kryptoverifikation in ProtoPirate (fehlender externer Referenz-Testvektor), die noch
+      nicht übernommenen `RollJam`-Patches `abort-right-key-quits-app-fix`/
+      `exit-button-left-key-unhandled-fix`, die noch nicht übernommene RollLab-
+      `capture-timeout-not-wired-fix`, der FDX-B-Periodendecoder für Implantat-Chips mit
+      Tastverhältnis-Drift, lora-ukfe-Protokollerweiterung (`lora_rx`/`wifi_ap`/`error`,
+      weiterhin repo-übergreifend blockiert), lora-ukfe-`RF_PROTOCOL.md` §3 um die
+      verbleibenden Kategorien (USB/HID 0x5x, LoRaWAN 0x60, Remote-ID 0x2B, sowie
+      Nachzügler 0x06/0x07/0x11/0x12–0x16/0x25–0x2A) ergänzen (GPS siehe oben, eigener
+      Teilschritt), Baudraten-Wechsel am GPS-Modul selbst (`nearby_files`, `$PMTK251`),
+      lokaler Test aller bisher nicht lokal gegengeprüften Override-Anschlüsse/Fixe
+      (siehe vorherige Reports), Nearby-Files-Submodul-Pin-Bump v1.5→v1.7 lokale
+      Umsetzung, lora-ukfe-Settings-Scene-Menüeintrag lokale Umsetzung,
+      Programm-Plan 2026-11-18 sowie der mfkey-Stack-Fix-Patch lokale Umsetzung,
+      App-Matrix-Submodul-Bump auf Momentum-Apps-dev, mögliche künftige Verfeinerung der
+      `UkfeRfRespRelayed`-Notification-Sequenz (Fund aus einer früheren Sitzung), welches
+      Gerät (V4/V3/beide) die physische GPS-Hardware trägt (Voraussetzung für ein
+      Geräte-Tag statt `[Roadmap]` bei der neuen GPS-Kategorie), der eigentliche
+      GPS-Executor auf Hub/Satellit (nicht Gegenstand dieses Fixes).

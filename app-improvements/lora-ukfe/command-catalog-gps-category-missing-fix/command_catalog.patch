@@ -1,0 +1,23 @@
+--- a/command_catalog.h
++++ b/command_catalog.h
+@@ -59,6 +59,12 @@
+     {"RemoteID-Scan [V3]",     UkfeRfCmdRidScan,   0, false},
+ };
+ 
++// -- GPS (0x4x) — Roadmap: Cmd + Rahmen existieren in rf/ukfe_rf.h, Executor folgt --
++static const UkfeFn FN_GPS[] = {
++    {"GPS-Status [Roadmap]",          UkfeRfCmdGpsStatus,   0, false},
++    {"GPS-Wardrive (ohne WiFi) [Roadmap]", UkfeRfCmdGpsWardrive, 0, false},
++};
++
+ // -- LoRaWAN / TTN (Weitverkehr) — 0x60 joint V4 SELBST + spiegelt an V3 (beide -> TTN, SF9) --
+ static const UkfeFn FN_LORAWAN[] = {
+     {"TTN Join+Uplink [V4+V3]", UkfeRfCmdLoraJoin, 0, false},
+@@ -103,6 +109,7 @@
+     UKFE_CAT("WiFi",         FN_WIFI),
+     UKFE_CAT("Bluetooth",    FN_BLE),
+     UKFE_CAT("Drohnen/RID",  FN_DRONE),
++    UKFE_CAT("GPS",          FN_GPS),
+     UKFE_CAT("LoRaWAN/TTN",  FN_LORAWAN),
+     UKFE_CAT("USB-HID",      FN_HID),
+     UKFE_CAT("Payloads",     FN_PAYLOAD),

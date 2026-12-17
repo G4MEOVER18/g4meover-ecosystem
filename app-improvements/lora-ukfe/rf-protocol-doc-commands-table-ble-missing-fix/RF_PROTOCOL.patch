@@ -1,0 +1,15 @@
+diff --git a/rf/RF_PROTOCOL.md b/rf/RF_PROTOCOL.md
+index a9689ed..05eb8e8 100644
+--- a/rf/RF_PROTOCOL.md
++++ b/rf/RF_PROTOCOL.md
+@@ -35,6 +35,10 @@ Funk-Steuerkanal zwischen **Flipper (CC1101)** und **Heltec LoRa v3 (SX1262)** 
+ | WIFI_STOP | 0x22 | – | deauth_stop |
+ | EVIL_PORTAL | 0x23 | portal_id 1B | `{"cmd":"evil_portal"}` |
+ | BEACON_SPAM | 0x24 | mode 1B | `{"cmd":"wifi_beacon_spam"}` |
++| BLE_SCAN | 0x30 | – | – |
++| BLE_SPAM | 0x31 | mode 1B (0=Apple,1=Android,2=Samsung,3=Windows) | – |
++| SOUR_APPLE | 0x32 | – | – |
++| BLE_SNIFF | 0x33 | – | – |
+ 
+ ## 4. Responses (Heltec → Flipper) — CMD mit gesetztem Bit 7 (0x80|cmd)
+ | Resp | Wert | Payload |
