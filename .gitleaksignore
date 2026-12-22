@@ -1,0 +1,15 @@
+# Geprüfte Fehlalarme der Geheimnissuche (gitleaks, Baum-Prüfung).
+# Jeder Eintrag ist einzeln angesehen und begründet. Echte Schlüssel kommen
+# NIE hierher: die werden rotiert, nicht stillgelegt.
+# Fingerabdruck = Datei:Regel:Zeile. Verschiebt sich die Zeile, meldet
+# gitleaks den Fund neu - dann erneut prüfen, nicht blind nachtragen.
+# Geprüft am 22.12.2026, Freigabe Yanis für geprüfte Fehlalarme.
+
+# Doku-Beispiel: Lehrbuchwert 0123456789ABCDEF für einen Parser-Fehler
+app-improvements/ProtoPirate/hex-key-strict-trailing-garbage-fix.md:generic-api-key:45
+
+# Doku-Beispiel: derselbe Lehrbuchwert als Testdatei-Anleitung
+app-improvements/ProtoPirate/hex-key-strict-trailing-garbage-fix.md:generic-api-key:204
+
+# Doku: Aufzählung von Funktionsnamen (aes128_encrypt, aes_key_expansion)
+firmware-mining/beninca-arc-aes-subghz-port.md:generic-api-key:29
