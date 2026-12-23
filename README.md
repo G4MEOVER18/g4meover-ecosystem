@@ -1,10 +1,14 @@
 # G4MEOVER Ecosystem
 
+> ***Different Machines. One Dark Architecture.***
+
 Sammelstelle für die kontinuierliche Weiterentwicklung des **G4MEOVER Flipper-Zero-Pentest-Ökosystems** (Firmware, Apps, Tools).
 
 Die eigentliche Firmware (G4MEOVER-FW v2, Momentum-mntm-012-Fork) und die Hardware-Arbeit bleiben lokal — hier landen **Recherche, Feature-Port-Vorschläge, Ideen und reine Code-Verbesserungen**, die lokal gebaut/geflasht/getestet werden.
 
 ## 🛰️ Ökosystem-Visualisierung
+
+> *Independent by Nature. Connected by Will.*
 
 Interaktive Kontroll-Karte: alle Geräte, **farbcodierte Transporte** (UART · USB · ESP-NOW · BLE · LoRaWAN · Zigbee · SubGHz) und anklickbare **Szenario-Datenflüsse** — zeigt genau, wo Befehl, Daten und Antwort entlanglaufen und an welchem Gerät das Ergebnis erscheint. Vollständiger Ausbauplan (12 Phasen, TODO, Auto-Fortsetzung): **[`G4MEOVER-ECOSYSTEM-MASTERPLAN.md`](G4MEOVER-ECOSYSTEM-MASTERPLAN.md)**.
 
@@ -63,3 +67,7 @@ Interaktive Kontroll-Karte: alle Geräte, **farbcodierte Transporte** (UART · U
 
 **Ein Vokabular:** Alle Geräte sprechen dasselbe signierte `ukfe_rf`-Protokoll über 868-FSK / ESP-NOW / UART.
 Filterbar über GitHub-Topics: `g4meover-ecosystem`, `flipper-zero`, `esp32`, `lora`, `pentesting`.
+
+---
+
+<p align="center"><em>Chaos is the raw material. Control is the craft.</em></p>
